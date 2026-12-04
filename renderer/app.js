@@ -83,7 +83,7 @@
       slot: { on: true, bets: defaultBets(), nearMiss: true },
       zone: { on: true, price: 10, scratch: defaultScratch() },
       monopoly: { perRoll: 5, startCoins: 100, salary: 50, autoOpen: false },
-      arcade: { kartAssist: true, clawGrip: 30, clawPrize: 30, clawGoldGrip: 15, clawGoldPrize: 100, plinko: '80,30,12,5,2,5,12,30,80', molePer: 2, saveDays: 7 }
+      arcade: { kartAssist: true, clawGrip: 30, clawPrize: 30, clawGoldGrip: 15, clawGoldPrize: 100, plinko: '80,30,12,5,2,5,12,30,80', molePer: 2, stackPer: 2, stackTheme: 'apt', stackLv: 1, saveDays: 7 }
     };
   }
   function defaultData() {
@@ -721,7 +721,7 @@
     $('inClawGoldGrip').value = ar.clawGoldGrip; $('inClawGoldPrize').value = ar.clawGoldPrize;
     $('inPlinko').value = Arcade.plinkoPrizes().join(', ');
     $('inKartAssist').checked = ar.kartAssist !== false;
-    $('inMolePer').value = ar.molePer; $('inSaveDays').value = ar.saveDays;
+    $('inMolePer').value = ar.molePer; $('inStackPer').value = ar.stackPer ?? 2; $('inSaveDays').value = ar.saveDays;
     $('clawEv').textContent = `對準一般娃娃夾一次平均 ${(ar.clawGrip / 100 * ar.clawPrize - pr).toFixed(1).replace('.0', '')} 點；對準金色娃娃平均 ${(ar.clawGoldGrip / 100 * ar.clawGoldPrize - pr).toFixed(1).replace('.0', '')} 點（已扣入場券 ${pr} 點；沒對準就夾不到）`;
     $('plinkoEv').textContent = `丟一顆平均 ${(Arcade.plinkoEV() - pr).toFixed(1).replace('.0', '')} 點（已扣入場券 ${pr} 點）。中間的格子最常掉進去。`;
     $('inMpStart').value = data.settings.monopoly.startCoins;
@@ -1105,6 +1105,11 @@
   $('btnClassDraw').onclick = () => Lottery.openClass();
   $('dClassDraw').onclick = () => Lottery.openClass();
   $('btnMcClass').onclick = async () => { await setMini(false); Lottery.openClass(); };
+  $('btnCountdown').innerHTML = '<span class="em">⏱</span><span>搶答</span>';
+  $('dCountdown').innerHTML = '<span class="em">⏱</span>';
+  $('btnCountdown').onclick = () => Countdown.open();
+  $('dCountdown').onclick = () => Countdown.open();
+  $('btnMcCount').onclick = async () => { await setMini(false); Countdown.open(); };
   $('btnMono').onclick = () => Monopoly.open();
   $('dMono').onclick = () => Monopoly.open();
   const MP = () => data.settings.monopoly;
@@ -1133,6 +1138,7 @@
   };
   $('inKartAssist').onchange = (e) => { AR().kartAssist = e.target.checked; save(); };
   $('inMolePer').onchange = (e) => { AR().molePer = clampIn(e.target.value, 1, 20, 2); save(); };
+  $('inStackPer').onchange = (e) => { AR().stackPer = clampIn(e.target.value, 1, 20, 2); save(); };
   $('inSaveDays').onchange = (e) => { AR().saveDays = clampIn(e.target.value, 1, 60, 7); save(); };
   $('btnMpReset').onclick = async () => {
     if (!(await confirmBox('確定要開始新的一局大富翁嗎？\n金幣、位置、地產、欠款會重新開始（擲骰機會保留；按錯可以復原）', '新的一局'))) return;
@@ -1168,6 +1174,7 @@
   window.api.onMaximized((v) => setDisplay(v));
 
   document.addEventListener('keydown', (e) => {
+    if (Countdown.isOpen()) { Countdown.onKey(e); return; }
     if (Lottery.isOpen()) { Lottery.onKey(e); return; }
     if (Slot.isOpen()) { Slot.onKey(e); return; }
     if (Scratch.isOpen()) { Scratch.onKey(e); return; }
@@ -1187,6 +1194,7 @@
   // ---------- 給其他檔案用的 ----------
   window.W = {
     get data() { return data; },
+    get display() { return display; },
     cls, save, snapshot, renderAll, toast, banner, openSheet, closeSheet, confirm: confirmBox, rewardProgress,
     fileUrl: (rel, v) => dataUrl + rel + (v ? '?v=' + v : '')
   };

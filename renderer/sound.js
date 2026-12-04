@@ -141,6 +141,8 @@ window.Sound = (() => {
       if (master) master.gain.value = vol();
     },
     unlock() { ac(); },
+    // 給其他遊戲用：音效開著才回傳 AudioContext 和主音量節點
+    raw() { if (!cfg.on) return null; const c = ac(); return c && master ? { ctx: c, out: master } : null; },
 
     // ---------- 加減分 ----------
     plus() {

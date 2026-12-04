@@ -14,6 +14,7 @@ window.Zone = (() => {
     { id: 'race', ic: '🏁', name: '小動物賽跑', kind: 'luck', desc: '全班一起押，冷門獎比較大' },
     { id: 'mole', ic: '🔨', name: '打地鼠', kind: 'skill', desc: '20 秒，越來越快，最後 10 秒超快！' },
     { id: 'memory', ic: '🧠', name: '翻牌記憶配對', kind: 'skill', desc: '翻錯越少，分數越多' },
+    { id: 'stack', ic: '🏗️', name: '疊疊樂', kind: 'skill', desc: '看準時機蓋高樓！公寓、城堡、商店街任你選' },
     { id: 'kart', ic: '🏎️', name: '虎尾大賽車', kind: 'skill', desc: '2～4 人大屏對戰！每人 2 張，前三名分獎池' }
   ];
 
