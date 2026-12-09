@@ -19,7 +19,11 @@ window.FX = (() => {
       waiting: false, energy: 0, orbit: 0, coins: 0, w: 0, h: 0, last: performance.now()
     };
     st.g = st.cv.getContext('2d');
-    root.addEventListener('pointerdown', (e) => { if (st.waiting) tap(st, e); }, true);
+    root.addEventListener('pointerdown', (e) => {
+      if (st.waiting) tap(st, e);
+      // 抽獎畫面：平常點機器也有光和粒子（不會影響結果）
+      else if (root.id === 'lotto' && !e.target.closest('button, input, select, label, .lotto-top, .lotto-result, #lottoEditor, .lotto-info')) softTap(st, e);
+    }, true);
     root.__fx = st;
     resize(st);
     return st;
@@ -65,6 +69,21 @@ window.FX = (() => {
           p.a += p.va * dt;
           const x = st.w / 2 + Math.cos(p.a) * p.r, y = st.h * 0.45 + Math.sin(p.a) * p.r * 0.8;
           g.fillStyle = p.c; star(g, x, y, p.size * (0.6 + Math.sin(p.life * 12) * 0.4));
+        } else if (p.k === 'glow') {
+          p.r += p.vr * dt;
+          const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+          gr.addColorStop(0, p.c); gr.addColorStop(1, 'rgba(255,255,255,0)');
+          g.globalCompositeOperation = 'lighter'; g.globalAlpha = Math.max(0, p.life) * p.a;
+          g.fillStyle = gr; g.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+          g.globalCompositeOperation = 'source-over';
+        } else if (p.k === 'float') {
+          p.t += 0.05 * dt; p.y += p.vy * dt; p.x += Math.sin(p.t + p.ph) * 0.6 * dt; p.vy *= Math.pow(0.995, dt);
+          g.globalAlpha = Math.max(0, Math.min(1, p.life)) * (0.55 + 0.45 * Math.sin(p.t * 3 + p.ph));
+          g.globalCompositeOperation = 'lighter';
+          const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2.4);
+          gr.addColorStop(0, p.c); gr.addColorStop(0.35, p.c); gr.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2); g.fill();
+          g.globalCompositeOperation = 'source-over';
         } else if (p.k === 'coin') {
           p.vy += 0.05 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.spin += 0.15 * dt;
           if (p.y > st.h + 30) p.life = 0;
@@ -97,10 +116,30 @@ window.FX = (() => {
     run(st);
   }
 
-  // 等待時點一下：光圈、星星、輕震、音效，能量條往上加
+  // 點擊的光：點的地方亮起一團光、整個背景微亮、懸浮光點慢慢飄上去
+  const FLOAT_C = ['#fff3b0', '#ffd1f0', '#b8f0ff', '#d4ffc4', '#ffffff', '#ffe08a'];
+  function glowAt(st, x, y, strong) {
+    st.parts.push({ k: 'glow', x, y, r: 20, vr: strong ? 9 : 6, a: strong ? 0.7 : 0.5, life: 1, decay: 0.035, c: 'rgba(255,236,170,.9)' });
+    st.parts.push({ k: 'glow', x: st.w / 2, y: st.h * 0.45, r: Math.max(st.w, st.h) * 0.45, vr: 2, a: strong ? 0.22 : 0.14, life: 1, decay: 0.05, c: 'rgba(255,250,220,.9)' });
+    const n = strong ? 10 : 7;
+    for (let i = 0; i < n; i++) st.parts.push({ k: 'float', x: x + (Math.random() - 0.5) * 60, y: y + (Math.random() - 0.5) * 30, vy: -(0.6 + Math.random() * 1.6), t: 0, ph: Math.random() * 6, life: 1.3, decay: 0.006 + Math.random() * 0.006, size: 2 + Math.random() * 3.5, c: FLOAT_C[(Math.random() * FLOAT_C.length) | 0] });
+    st.root.dispatchEvent(new CustomEvent('fxtap', { detail: { x, y } }));
+  }
+  function softTap(st, e) {
+    const r = st.layer.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    st.parts.push({ k: 'ring', x, y, r: 6, life: 1, decay: 0.06, c: '#fff3b0' });
+    burst(st, x, y, 8, ['#ffe08a', '#ffffff', '#ff9ec7', '#9ee7ff'], 4);
+    glowAt(st, x, y, false);
+    Sound.tap(0.2);
+    run(st);
+  }
+
+  // 等待時點一下：光圈、星星、背景發光、懸浮粒子、輕震、音效，能量條往上加
   function tap(st, e) {
     const r = st.layer.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
+    glowAt(st, x, y, true);
     st.parts.push({ k: 'ring', x, y, r: 6, life: 1, decay: 0.05, c: '#ffe08a' });
     burst(st, x, y, 12, ['#ffe08a', '#ffffff', '#ff9ec7', '#9ee7ff'], 5);
     Sound.tap(st.energy);

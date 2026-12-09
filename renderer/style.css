@@ -1227,3 +1227,14 @@ body.is-mini.mini-card #display { display: none; }
 .cd-bottom { display: flex; justify-content: center; padding: 0 16px 20px; }
 .cd-bottom .go { min-width: min(520px, 80%); }
 .cd-overlay.running .cd-tabs, .cd-overlay.running .cd-opts { opacity: .35; pointer-events: none; }
+
+/* 扭蛋機：點擊時整台晃動（點越快晃越快） */
+.m-gacha .layer { transform: rotate(var(--wob, 0deg)) translateX(var(--wx, 0px)); transform-origin: 50% 96%; }
+.cap-drop.center.shaking { animation: capShake .15s ease-in-out infinite alternate; }
+@keyframes capShake { from { transform: translate(-50%, -50%) rotate(-12deg); } to { transform: translate(-50%, -50%) rotate(12deg); } }
+/* 日本抽獎機：轉 3 圈以上冒火、發光 */
+.m-garapon .g-fire { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.m-garapon.onfire .garapon-svg { animation: fireGlow .45s ease-in-out infinite alternate; }
+.m-garapon.onfire2 .garapon-svg { animation-duration: .25s; }
+@keyframes fireGlow { from { filter: drop-shadow(0 0 6px #ffb300) drop-shadow(0 0 14px #ff6d00); } to { filter: drop-shadow(0 0 14px #ffe082) drop-shadow(0 0 30px #ff3d00); } }
+.m-garapon.onfire2 .garapon-svg { filter: drop-shadow(0 0 16px #fff59d) drop-shadow(0 0 36px #ff3d00); }
