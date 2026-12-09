@@ -29,14 +29,14 @@ window.Countdown = (() => {
     stop() { beep(1046, 0.08, 'square', 0.12); }
   };
 
-  function open() {
+  function open(o = {}) {
     if (cur) return;
-    const wasSmall = !W.display;
+    const wasSmall = !o.noResize && !W.display;
     if (wasSmall) window.api.toggleMax();
     const root = document.createElement('div');
     root.className = 'cd-overlay';
     document.body.appendChild(root);
-    cur = { root, wasSmall, state: 'idle', timers: [], t0: 0, raf: 0 };
+    cur = { root, wasSmall, state: 'idle', timers: [], back: o.back, onClose: o.onClose };
     render();
     Sound.unlock();
   }
@@ -45,10 +45,12 @@ window.Countdown = (() => {
     stopRun();
     cur.root.remove();
     if (cur.wasSmall && W.display) window.api.toggleMax();
+    const after = cur.onClose;
     cur = null;
+    if (after) after();
   }
   const later = (fn, s) => { const id = setTimeout(fn, s * 1000); cur.timers.push(id); return id; };
-  function stopRun() { if (!cur) return; cur.timers.forEach(clearTimeout); cur.timers = []; cancelAnimationFrame(cur.raf); }
+  function stopRun() { if (!cur) return; cur.timers.forEach(clearTimeout); cur.timers = []; }
 
   function render() {
     const c = S(), lights = c.mode === 'lights';
@@ -64,9 +66,9 @@ window.Countdown = (() => {
           : `<button data-opt="rhythm" class="${c.rhythm ? 'on' : ''}" title="每一拍的長短不一樣，最後一拍特別難猜">🎲 節奏隨機</button>
              <button data-opt="fake" class="${c.fake ? 'on' : ''}" title="偶爾數到 1 之後故意停住：「1 又 1/2…」">🤡 假動作</button>
              <button data-opt="simon" class="${c.simon ? 'on' : ''}" title="偶爾最後出現「不要舉手！」，練習忍住">🙅 老師說</button>`}</div>
-        <button class="icon-btn cd-x" title="關閉（Esc）">✕</button>
+        ${cur.back ? `<button class="cd-x cd-back" title="${cur.back}（Esc）">↩ ${cur.back}</button>` : '<button class="icon-btn cd-x" title="關閉（Esc）">✕</button>'}
       </div>
-      <div class="cd-stage">${lights ? lightsHTML() : '<div class="cd-num"></div>'}<div class="cd-msg"></div><div class="cd-watch"></div></div>
+      <div class="cd-stage">${lights ? lightsHTML() : '<div class="cd-num"></div>'}<div class="cd-msg"></div></div>
       <div class="cd-bottom"><button class="go cd-go">開始（空白鍵）</button></div>`;
     cur.root.querySelector('.cd-x').onclick = close;
     cur.root.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { if (cur.state === 'run') return; S().mode = b.dataset.mode; W.save(); cur.state = 'idle'; render(); });
@@ -84,15 +86,14 @@ window.Countdown = (() => {
   const lamp = (i, on) => cur.root.querySelectorAll(`.cd-lamp[data-l="${i}"]`).forEach((l) => l.classList.toggle('on', on));
   const flash = (cls) => { cur.root.classList.remove('flash-go', 'flash-no'); void cur.root.offsetWidth; if (cls) cur.root.classList.add(cls); };
 
-  // 空白鍵／點畫面：開始 → （舉手後）停錶 → 再一次
+  // 空白鍵／點畫面：開始 →（倒數完）再來一次
   function action() {
-    if (cur.state === 'idle' || cur.state === 'done') return run();
-    if (cur.state === 'go') return stopWatch();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (cur.state !== 'run') return run();
   }
   function run() {
     stopRun(); flash(null);
     cur.state = 'run'; setGo('倒數中…');
-    cur.root.querySelector('.cd-watch').textContent = '';
     cur.root.classList.add('running');
     if (S().mode === 'lights') runLights(); else runNum();
   }
@@ -133,31 +134,18 @@ window.Countdown = (() => {
     else later(() => { show('✋', 'ok', null); go(); }, t);
   }
   function go() {
-    cur.state = 'go'; cur.root.classList.remove('running');
+    cur.state = 'done'; cur.root.classList.remove('running');
     SND.go(); flash('flash-go');
     msg('舉手！', 'ok');
-    setGo('看到第一個舉手 → 按這裡停錶');
+    setGo('再來一次（空白鍵）');
     const r = cur.root.getBoundingClientRect();
     FX.burst(cur.root, r.width / 2, r.height / 2, 70, ['#69f0ae', '#ffffff', '#ffd54f', '#40c4ff']);
-    cur.t0 = performance.now();
-    const w = cur.root.querySelector('.cd-watch');
-    const tick = () => { if (!cur || cur.state !== 'go') return; w.textContent = ((performance.now() - cur.t0) / 1000).toFixed(2) + ' 秒'; cur.raf = requestAnimationFrame(tick); };
-    tick();
-    // 15 秒沒停錶就自動結束
-    later(() => { if (cur.state === 'go') { cur.state = 'done'; cancelAnimationFrame(cur.raf); setGo('再一次（空白鍵）'); } }, 15);
-  }
-  function stopWatch() {
-    cancelAnimationFrame(cur.raf);
-    const sec = (performance.now() - cur.t0) / 1000;
-    cur.root.querySelector('.cd-watch').innerHTML = `第一個舉手：<b>${sec.toFixed(2)}</b> 秒`;
-    SND.stop();
-    cur.state = 'done'; setGo('再一次（空白鍵）');
   }
   function noHands() {
     cur.state = 'done'; cur.root.classList.remove('running');
     flash('flash-no');
     msg('老師沒說「舉手」！<b>不要舉手！</b><br><small>有舉手的人這題要放下喔</small>', 'no');
-    setGo('再一次（空白鍵）');
+    setGo('再來一次（空白鍵）');
   }
   function onKey(e) {
     if (!cur) return false;

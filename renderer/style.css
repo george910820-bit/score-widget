@@ -124,7 +124,10 @@ body.is-mini #mini { display: flex; }
 body.is-mini.mini-card #mini { display: none; }
 .mini-handle { padding: 6px 2px; opacity: .7; cursor: move; line-height: 1; }
 #miniChips { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
-#mini button { -webkit-app-region: no-drag; }
+#mini button, #mini select { -webkit-app-region: no-drag; }
+.mini-class { -webkit-app-region: no-drag; border: 0; border-radius: 999px; padding: 4px 8px; font-weight: bold; color: var(--ink); background: #fff; max-width: 9em; cursor: pointer; margin-top: 1px; }
+.mc-sel { margin-right: auto; }
+#mini .mini-em { font-size: 17px; }
 .chip {
   border: 0; border-radius: 999px; padding: 4px 10px; cursor: pointer;
   background: #fff; color: var(--ink); font-weight: bold; white-space: nowrap;
@@ -318,6 +321,7 @@ body.is-display .banner { font-size: 2.2em; }
 .confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 70; }
 
 /* ---------- 抽獎畫面 ---------- */
+.lotto-overlay { -webkit-app-region: no-drag; }
 .lotto-overlay { position: fixed; inset: 0; z-index: 50; background: #fff6e3; display: flex; flex-direction: column; }
 .lotto-top { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--head); color: #fff; flex-wrap: wrap; -webkit-app-region: drag; }
 .lotto-top button { -webkit-app-region: no-drag; }
@@ -1185,6 +1189,7 @@ body.is-mini.mini-card #display { display: none; }
 .st-go { margin-top: 8px; width: 100%; border: 4px solid #2b2140; padding: 11px; font-size: 22px; font-weight: 900; color: #fff; background: #ff4f7b; box-shadow: 0 6px 0 #2b2140; cursor: pointer; text-shadow: 2px 2px 0 #2b2140; }
 
 /* ===== ⏱ 搶答倒數 ===== */
+.cd-overlay, .cd-overlay * { -webkit-app-region: no-drag; }
 .cd-overlay { position: fixed; inset: 0; z-index: 80; background: radial-gradient(ellipse at 50% 45%, #2a2f4a, #0e1020 75%); color: #fff; display: flex; flex-direction: column; user-select: none; }
 .cd-overlay.flash-go { animation: cdGo 1.2s ease-out; }
 .cd-overlay.flash-no { animation: cdNo 1.2s ease-out; }
@@ -1199,6 +1204,7 @@ body.is-mini.mini-card #display { display: none; }
 .cd-opts button.on { background: #ffd23f; color: #1a1d33; border-color: #ffd23f; font-weight: bold; }
 .cd-ol { opacity: .7; font-size: 14px; }
 .cd-x { margin-left: auto; color: #fff; }
+.cd-back, .lotto-top .back-btn { border: 0; border-radius: 999px; padding: 8px 16px; font-size: 16px; font-weight: bold; background: #fff; color: #1a1d33; cursor: pointer; width: auto; }
 .cd-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; cursor: pointer; }
 .cd-gantry { display: flex; gap: 4vmin; padding: 3vmin 5vmin; background: linear-gradient(#2b2b33, #15151b); border-radius: 3vmin; box-shadow: 0 2vmin 5vmin rgba(0,0,0,.6), inset 0 2px 0 rgba(255,255,255,.12); border: 6px solid #0a0a0e; }
 .cd-pod { display: flex; flex-direction: column; gap: 2.5vmin; padding: 2vmin; background: #0b0b10; border-radius: 2.5vmin; }

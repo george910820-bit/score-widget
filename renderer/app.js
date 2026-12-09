@@ -301,9 +301,8 @@
   const ticketMode = () => data.settings.lottery.ticketMode === 'ticket';
 
   function renderClassSelect() {
-    const sel = $('classSelect');
-    sel.innerHTML = data.classes.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
-    sel.value = data.currentClassId;
+    const opts = data.classes.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    ['classSelect', 'miniClassSelect', 'mcClassSelect'].forEach((id) => { const sel = $(id); sel.innerHTML = opts; sel.value = data.currentClassId; });
   }
 
   function lottoBtn(s, cssClass) {
@@ -400,7 +399,7 @@
   // 卡片迷你模式：頭貼、姓名、分數、− ＋
   function renderMiniCards() {
     if (!(mini && miniStyle === 'card')) return;
-    $('mcTitle').textContent = cls().name || '';
+    $('mcTitle').textContent = '';
     // 固定照名單順序，加減分後卡片不會換位置（避免按錯人）
     const students = cls().students;
     $('mcGrid').innerHTML = students.length
@@ -1078,10 +1077,12 @@
   $('miniChips').addEventListener('contextmenu', (e) => { e.preventDefault(); const c = e.target.closest('.chip'); if (c) changeScore(c.dataset.id, -1); });
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
 
-  $('classSelect').onchange = (e) => {
-    data.currentClassId = e.target.value;
-    save(); renderScores();
-  };
+  ['classSelect', 'miniClassSelect', 'mcClassSelect'].forEach((id) => {
+    $(id).onchange = (e) => {
+      data.currentClassId = e.target.value;
+      save(); renderClassSelect(); renderScores();
+    };
+  });
 
   const togglePin = async () => { pinned = await window.api.setPin(!pinned); renderPin(); toast(pinned ? '已置頂' : '已取消置頂', false); };
   function renderZoneBtns() {
@@ -1104,12 +1105,22 @@
   $('dClassDraw').innerHTML = '<span class="em">🎉</span>';
   $('btnClassDraw').onclick = () => Lottery.openClass();
   $('dClassDraw').onclick = () => Lottery.openClass();
-  $('btnMcClass').onclick = async () => { await setMini(false); Lottery.openClass(); };
+  // 從迷你模式（橫條／卡片）打開：直接全螢幕，關掉時回到原本的迷你模式
+  async function fromMini(openFn) {
+    const style = miniStyle;
+    await setMini(false);
+    const wasMax = display;
+    if (!wasMax) { await window.api.toggleMax(); await new Promise((r) => setTimeout(r, 120)); }
+    openFn({ back: style === 'card' ? '回到卡片' : '回到橫條', noResize: true, onClose: async () => { if (!wasMax && display) { await window.api.toggleMax(); await new Promise((r) => setTimeout(r, 120)); } await setMini(true, style); } });
+  }
+  $('btnMcClass').onclick = () => fromMini((o) => Lottery.openClass(o));
+  $('btnMiniClassDraw').onclick = () => fromMini((o) => Lottery.openClass(o));
   $('btnCountdown').innerHTML = '<span class="em">⏱</span><span>搶答</span>';
   $('dCountdown').innerHTML = '<span class="em">⏱</span>';
   $('btnCountdown').onclick = () => Countdown.open();
   $('dCountdown').onclick = () => Countdown.open();
-  $('btnMcCount').onclick = async () => { await setMini(false); Countdown.open(); };
+  $('btnMcCount').onclick = () => fromMini((o) => Countdown.open(o));
+  $('btnMiniCount').onclick = () => fromMini((o) => Countdown.open(o));
   $('btnMono').onclick = () => Monopoly.open();
   $('dMono').onclick = () => Monopoly.open();
   const MP = () => data.settings.monopoly;

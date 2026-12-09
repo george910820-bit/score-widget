@@ -57,7 +57,10 @@
   <!-- 迷你模式 -->
   <section id="mini">
     <div class="mini-handle" title="拖曳移動">⋮⋮</div>
+    <select class="mini-class" id="miniClassSelect" title="切換組別"></select>
     <div id="miniChips"></div>
+    <button class="icon-btn mini-em" id="btnMiniCount" title="搶答倒數（全螢幕）">⏱️</button>
+    <button class="icon-btn mini-em" id="btnMiniClassDraw" title="全班加分（全螢幕）">🎉</button>
     <button class="icon-btn" id="btnMiniStyle" title="換成卡片模式（有頭貼和加減分按鈕）"></button>
     <button class="icon-btn" id="btnMiniPin" title="置頂（點一下切換）"></button>
     <button class="icon-btn" id="btnExpand" title="展開"></button>
@@ -67,7 +70,7 @@
   <section id="miniCard">
     <header class="mc-head">
       <span class="mini-handle" title="拖曳移動">⋮⋮</span>
-      <span class="mc-title" id="mcTitle"></span>
+      <select class="mini-class mc-sel" id="mcClassSelect" title="切換組別"></select><span class="mc-title" id="mcTitle"></span>
       <button class="mk-class" id="btnMcCount" title="搶答倒數">⏱</button>
       <button class="mk-class" id="btnMcClass" title="全班加分：全班一起抽獎">🎉 全班</button>
       <button class="icon-btn" id="btnMcStyle" title="換成橫條模式"></button>
@@ -359,7 +362,7 @@
         </div>
       </div>
 
-      <p class="version">學生加分小工具 v7.8.0</p>
+      <p class="version">學生加分小工具 v7.8.1</p>
     </div>
   </section>
 

@@ -893,9 +893,9 @@ window.Lottery = (() => {
     const c = W.cls();
     return { id: '__class', name: '全班', isClass: true, score: 0, tickets: 0, pityMiss: c.classPity || 0, avatar: { type: 'emoji', emoji: '🏫', bg: '#ffe3a3' } };
   }
-  function openClass() { if (!W.cls().students.length) { W.toast('還沒有學生', false); return; } open(classPseudo()); }
+  function openClass(o) { if (!W.cls().students.length) { W.toast('還沒有學生', false); if (o && o.onClose) o.onClose(); return; } open(classPseudo(), o); }
 
-  function open(student) {
+  function open(student, o) {
     close();
     const root = document.createElement('div');
     root.id = 'lotto';
@@ -925,6 +925,8 @@ window.Lottery = (() => {
       cur.machine = b.dataset.skin;
       closeEditor(); mountSkin();
     });
+    if (o && o.back) { const x = root.querySelector('#lottoClose'); x.textContent = '↩ ' + o.back; x.title = o.back + '（Esc）'; x.classList.add('back-btn'); }
+    cur.onClose = o && o.onClose;
     root.querySelector('#lottoClose').onclick = close;
     root.querySelector('#lottoGo').onclick = go;
     root.querySelector('#lottoEdit').onclick = openEditor;
@@ -1091,9 +1093,11 @@ window.Lottery = (() => {
     if (!cur) return;
     Object.values(SKIN_IMPL).forEach((s) => s.unmount && s.unmount());
     cur.root.remove();
+    const after = cur.onClose;
     cur = null;
     window.removeEventListener('resize', onResize);
     W.renderAll();
+    if (after) after();
   }
 
   function onKey(e) {
