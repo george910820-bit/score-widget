@@ -69,6 +69,7 @@ window.Countdown = (() => {
         ${cur.back ? `<button class="cd-x cd-back" title="${cur.back}（Esc）">↩ ${cur.back}</button>` : '<button class="icon-btn cd-x" title="關閉（Esc）">✕</button>'}
       </div>
       <div class="cd-stage">${lights ? lightsHTML() : '<div class="cd-num"></div>'}<div class="cd-msg"></div></div>
+      <div class="cd-pick hidden"></div>
       <div class="cd-bottom"><button class="go cd-go">開始（空白鍵）</button></div>`;
     cur.root.querySelector('.cd-x').onclick = close;
     cur.root.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { if (cur.state === 'run') return; S().mode = b.dataset.mode; W.save(); cur.state = 'idle'; render(); });
@@ -93,6 +94,7 @@ window.Countdown = (() => {
   }
   function run() {
     stopRun(); flash(null);
+    hidePick();
     cur.state = 'run'; setGo('倒數中…');
     cur.root.classList.add('running');
     if (S().mode === 'lights') runLights(); else runNum();
@@ -140,7 +142,38 @@ window.Countdown = (() => {
     setGo('再來一次（空白鍵）');
     const r = cur.root.getBoundingClientRect();
     FX.burst(cur.root, r.width / 2, r.height / 2, 70, ['#69f0ae', '#ffffff', '#ffd54f', '#40c4ff']);
+    showPick();
   }
+  // ---------- 搶答完直接加分：點搶到的學生 ----------
+  let pickPts = 0;
+  function hidePick() { cur.root.classList.remove('picking'); const p = cur.root.querySelector('.cd-pick'); p.classList.add('hidden'); p.innerHTML = ''; }
+  function showPick() {
+    const list = (W.cls().students || []);
+    const p = cur.root.querySelector('.cd-pick');
+    if (!list.length) return;
+    if (!pickPts) pickPts = W.step;
+    const got = {};
+    const draw = () => {
+      p.innerHTML = `
+        <div class="cd-pick-head">誰搶到了？點他直接加分
+          <span class="cd-pts">${[1, 2, 3, 5].map((n) => `<button data-pts="${n}" class="${n === pickPts ? 'on' : ''}">+${n}</button>`).join('')}</span></div>
+        <div class="cd-kids">${list.map((s) => `<button class="cd-kid${got[s.id] ? ' got' : ''}" data-sid="${s.id}">
+          ${Avatar.html(s, 46)}<span class="nm">${esc(s.name)}</span><span class="sc">⭐ ${s.score}</span>${got[s.id] ? `<i class="cd-got">+${got[s.id]}</i>` : ''}</button>`).join('')}</div>`;
+      p.querySelectorAll('[data-pts]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); pickPts = Number(b.dataset.pts); draw(); });
+      p.querySelectorAll('[data-sid]').forEach((b) => b.onclick = (e) => {
+        e.stopPropagation(); b.blur();
+        W.addScore(b.dataset.sid, pickPts);
+        got[b.dataset.sid] = (got[b.dataset.sid] || 0) + pickPts;
+        const r = b.getBoundingClientRect(), rr = cur.root.getBoundingClientRect();
+        draw();
+        FX.burst(cur.root, r.left - rr.left + r.width / 2, r.top - rr.top + r.height / 2, 30, ['#ffd54f', '#ffffff', '#69f0ae']);
+      });
+    };
+    draw();
+    p.classList.remove('hidden'); cur.root.classList.add('picking');
+  }
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
   function noHands() {
     cur.state = 'done'; cur.root.classList.remove('running');
     flash('flash-no');

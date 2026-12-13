@@ -207,12 +207,12 @@
   }
 
   // ---------- 加減分 ----------
-  function changeScore(studentId, sign) {
+  function changeScore(studentId, sign, amount) {
     const c = cls();
     const s = findStudent(studentId);
     if (!s) return;
     Sound.unlock();
-    const step = Number(data.settings.step) || 1;
+    const step = Number(amount) || Number(data.settings.step) || 1;
     let next = s.score + sign * step;
     if (data.settings.noNegative && next < 0) next = 0;
     const delta = next - s.score;
@@ -1206,7 +1206,7 @@
   window.W = {
     get data() { return data; },
     get display() { return display; },
-    cls, save, snapshot, renderAll, toast, banner, openSheet, closeSheet, confirm: confirmBox, rewardProgress,
+    cls, save, snapshot, renderAll, addScore: (id, n) => changeScore(id, 1, n), get step() { return Number(data.settings.step) || 1; }, toast, banner, openSheet, closeSheet, confirm: confirmBox, rewardProgress,
     fileUrl: (rel, v) => dataUrl + rel + (v ? '?v=' + v : '')
   };
 

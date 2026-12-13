@@ -1238,3 +1238,26 @@ body.is-mini.mini-card #display { display: none; }
 .m-garapon.onfire2 .garapon-svg { animation-duration: .25s; }
 @keyframes fireGlow { from { filter: drop-shadow(0 0 6px #ffb300) drop-shadow(0 0 14px #ff6d00); } to { filter: drop-shadow(0 0 14px #ffe082) drop-shadow(0 0 30px #ff3d00); } }
 .m-garapon.onfire2 .garapon-svg { filter: drop-shadow(0 0 16px #fff59d) drop-shadow(0 0 36px #ff3d00); }
+/* 搶答完直接加分 */
+.cd-pick { padding: 0 16px 12px; }
+.cd-pick.hidden { display: none; }
+.cd-pick-head { text-align: center; font-size: clamp(16px, 2.6vmin, 24px); font-weight: bold; margin-bottom: 8px; display: flex; gap: 12px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.cd-pts { display: inline-flex; gap: 6px; }
+.cd-pts button { border: 2px solid rgba(255,255,255,.4); background: rgba(255,255,255,.08); color: #fff; border-radius: 999px; padding: 4px 12px; font-size: 16px; font-weight: bold; cursor: pointer; }
+.cd-pts button.on { background: #ffd23f; color: #1a1d33; border-color: #ffd23f; }
+.cd-kids { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; max-height: 30vh; overflow: auto; }
+.cd-kid { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 92px; padding: 8px 10px; border-radius: 16px; border: 2px solid rgba(255,255,255,.25); background: rgba(255,255,255,.1); color: #fff; cursor: pointer; font-size: 16px; transition: transform .1s; }
+.cd-kid:hover { background: rgba(255,255,255,.18); }
+.cd-kid:active { transform: scale(.94); }
+.cd-kid .nm { font-weight: bold; }
+.cd-kid .sc { font-size: 13px; opacity: .8; }
+.cd-kid.got { border-color: #69f0ae; background: rgba(105,240,174,.18); }
+.cd-got { position: absolute; top: -10px; right: -8px; background: #ffd23f; color: #1a1d33; border-radius: 999px; padding: 2px 8px; font-style: normal; font-weight: 900; font-size: 15px; animation: cdPop .4s cubic-bezier(.2,1.6,.4,1); }
+.cd-stage { overflow: hidden; }
+.cd-overlay.picking .cd-lamp { width: 10vmin; height: 10vmin; }
+.cd-overlay.picking .cd-gantry { padding: 1.6vmin 3vmin; gap: 2.5vmin; }
+.cd-overlay.picking .cd-pod { gap: 1.4vmin; padding: 1.2vmin; }
+.cd-overlay.picking .cd-num { font-size: 22vmin; min-height: 22vmin; }
+.cd-overlay.picking .cd-msg.ok { font-size: clamp(40px, 9vmin, 100px); }
+.cd-overlay.picking .cd-stage { gap: 1.5vh; }
+.cd-kids { padding-top: 12px; }
