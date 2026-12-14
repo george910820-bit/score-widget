@@ -112,7 +112,6 @@ window.Countdown = (() => {
         const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
         if (cv.width !== Math.round(r.width * d)) { cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); }
         const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height);
-        if (cur.fx.burnout > 0) { cur.fx.burnout--; if (cur.fx.burnout % 3 === 0) smoke(3, true); }
         cur.fx.parts.forEach((p) => {
           p.life -= p.d;
           if (p.k === 'fire') {
@@ -209,7 +208,7 @@ window.Countdown = (() => {
     later(() => { if (cur.eng) cur.eng.set(1800, 0, 0.2); }, t + 0.6);
     const wait = rnd(r.lo, r.hi);
     for (let k = t + 0.5; k < t + wait - 0.25; k += 0.62) later(() => { SND.bigHeart(); shakeFor(150); }, k);
-    if (wait > 1.4) later(() => { shakeFor(420); smoke(4); }, t + rnd(0.7, wait - 0.6));
+    if (wait > 1.4) later(() => shakeFor(420), t + rnd(0.7, wait - 0.6));
     t += wait;
     later(() => { lamp(2, false); go(); }, t);
   }
@@ -236,10 +235,10 @@ window.Countdown = (() => {
   function go() {
     cur.state = 'done'; cur.root.classList.remove('running');
     if (S().mode === 'lights') {
-      // 全部熄滅：不出聲（避免吵到隔壁上課），只留畫面：綠燈、燒胎濃煙、排氣管噴火、震動
+      // 全部熄滅：不出聲（避免吵到隔壁上課），只留畫面：綠燈、排氣管噴火、震動
       if (cur.eng) { cur.eng.stop(); cur.eng = null; }
       cur.root.querySelectorAll('.cd-lamp').forEach((l) => l.classList.add('green'));
-      fxCanvas(); cur.fx.burnout = 108; shakeFor(1200); [0, 250, 600].forEach((ms) => later(() => flame(), ms / 1000));
+      fxCanvas(); shakeFor(1200); [0, 250, 600].forEach((ms) => later(() => flame(), ms / 1000));
     } else SND.go();
     flash('flash-go');
     msg('舉手！', 'ok');
