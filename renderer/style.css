@@ -1263,7 +1263,8 @@ body.is-mini.mini-card #display { display: none; }
 .cd-kids { padding-top: 12px; }
 /* 搶答：賽車燈特效、音效開關 */
 .cd-stage { position: relative; }
-.cd-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.cd-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.cd-top, .cd-stage, .cd-pick, .cd-bottom { position: relative; z-index: 1; }
 .cd-msg { position: relative; z-index: 3; }
 .cd-lamp.green { background: radial-gradient(circle at 40% 35%, #e8ffe8, #3dff6a 35%, #00a63a 75%); box-shadow: 0 0 7vmin #3dff6a, inset 0 0 1vmin rgba(255,255,255,.5); }
 .cd-shake { animation: cdShake .12s linear infinite; }

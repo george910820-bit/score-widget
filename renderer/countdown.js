@@ -112,6 +112,7 @@ window.Countdown = (() => {
         const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
         if (cv.width !== Math.round(r.width * d)) { cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); }
         const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height);
+        if (cur.fx.burnout > 0) { cur.fx.burnout--; if (cur.fx.burnout % 3 === 0) smoke(3, true); }
         cur.fx.parts.forEach((p) => {
           p.life -= p.d;
           if (p.k === 'fire') {
@@ -120,8 +121,12 @@ window.Countdown = (() => {
             gr.addColorStop(0, `rgba(255,250,200,${Math.max(0, p.life)})`); gr.addColorStop(0.4, `rgba(255,150,0,${Math.max(0, p.life) * 0.9})`); gr.addColorStop(1, 'rgba(255,40,0,0)');
             g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.beginPath(); g.arc(p.x * r.width, p.y, p.r, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over';
           } else {
-            p.x += p.vx / r.width; p.y += p.vy; p.r *= 1.012;
-            g.globalAlpha = Math.max(0, p.life) * 0.35; g.fillStyle = '#9aa0aa'; g.beginPath(); g.arc(p.x * r.width, p.y, p.r, 0, 7); g.fill(); g.globalAlpha = 1;
+            // 柔和輕煙：中間淡、邊緣全透明，不會有硬邊
+            p.x += p.vx / r.width; p.y += p.vy; p.r *= 1.01;
+            const a = Math.max(0, p.life) * Math.min(1, (1 - p.life) * 6) * 0.16, X = p.x * r.width;
+            const gr = g.createRadialGradient(X, p.y, 0, X, p.y, p.r);
+            gr.addColorStop(0, `rgba(200,205,215,${a})`); gr.addColorStop(0.55, `rgba(180,186,198,${a * 0.55})`); gr.addColorStop(1, 'rgba(170,176,190,0)');
+            g.fillStyle = gr; g.beginPath(); g.arc(X, p.y, p.r, 0, 7); g.fill();
           }
         });
         cur.fx.parts = cur.fx.parts.filter((p) => p.life > 0).slice(-700);
@@ -139,7 +144,7 @@ window.Countdown = (() => {
   function smoke(n, big) {
     const cv = fxCanvas(); if (!cv) return;
     const h = cv.getBoundingClientRect().height;
-    for (let i = 0; i < n; i++) cur.fx.parts.push({ k: 'smoke', x: Math.random(), y: h + 10, vx: rnd(-1.2, 1.2), vy: -rnd(0.6, 2.2), life: 1, d: rnd(0.006, 0.012), r: rnd(30, big ? 110 : 60) });
+    for (let i = 0; i < n; i++) cur.fx.parts.push({ k: 'smoke', x: rnd(0.05, 0.95), y: h * rnd(0.5, 0.68), vx: rnd(-0.8, 0.8), vy: -rnd(0.3, 1.1), life: 1, d: rnd(0.008, 0.014), r: rnd(40, big ? 120 : 70) });
   }
 
   function render() {
@@ -158,7 +163,7 @@ window.Countdown = (() => {
              <button data-opt="simon" class="${c.simon ? 'on' : ''}" title="偶爾最後出現「不要舉手！」，練習忍住">🙅 老師說</button>`}</div>
         ${cur.back ? `<button class="cd-x cd-back" title="${cur.back}（Esc）">↩ ${cur.back}</button>` : '<button class="icon-btn cd-x" title="關閉（Esc）">✕</button>'}
       </div>
-      <div class="cd-stage"><canvas class="cd-fx"></canvas>${lights ? lightsHTML() : '<div class="cd-num"></div>'}<div class="cd-msg"></div></div>
+      <canvas class="cd-fx"></canvas><div class="cd-stage">${lights ? lightsHTML() : '<div class="cd-num"></div>'}<div class="cd-msg"></div></div>
       <button class="cd-snd${c.sound ? '' : ' off'}" title="搶答的音效開關">${c.sound ? '🔊 音效：開' : '🔇 音效：關'}</button>
       <div class="cd-pick hidden"></div>
       <div class="cd-bottom"><button class="go cd-go">開始（空白鍵）</button></div>`;
@@ -235,10 +240,10 @@ window.Countdown = (() => {
   function go() {
     cur.state = 'done'; cur.root.classList.remove('running');
     if (S().mode === 'lights') {
-      // 全部熄滅：不出聲（避免吵到隔壁上課），只留畫面：綠燈、排氣管噴火、震動
+      // 全部熄滅：不出聲（避免吵到隔壁上課），只留畫面：綠燈、柔和輕煙、排氣管噴火、震動
       if (cur.eng) { cur.eng.stop(); cur.eng = null; }
       cur.root.querySelectorAll('.cd-lamp').forEach((l) => l.classList.add('green'));
-      fxCanvas(); shakeFor(1200); [0, 250, 600].forEach((ms) => later(() => flame(), ms / 1000));
+      fxCanvas(); cur.fx.burnout = 108; shakeFor(1200); [0, 250, 600].forEach((ms) => later(() => flame(), ms / 1000));
     } else SND.go();
     flash('flash-go');
     msg('舉手！', 'ok');
