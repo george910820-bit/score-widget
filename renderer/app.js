@@ -302,7 +302,7 @@
 
   function renderClassSelect() {
     const opts = data.classes.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
-    ['classSelect', 'miniClassSelect', 'mcClassSelect'].forEach((id) => { const sel = $(id); sel.innerHTML = opts; sel.value = data.currentClassId; });
+    ['classSelect', 'miniClassSelect', 'mcClassSelect', 'dClassSelect'].forEach((id) => { const sel = $(id); sel.innerHTML = opts; sel.value = data.currentClassId; });
   }
 
   function lottoBtn(s, cssClass) {
@@ -353,7 +353,6 @@
   function renderGrid() {
     const c = cls();
     const students = sortedStudents();
-    $('dClass').textContent = c.name;
     const total = students.reduce((sum, s) => sum + s.score, 0);
     $('dSummary').textContent = `共 ${students.length} 人・合計 ${total} 分`;
     const g = $('grid');
@@ -1077,7 +1076,7 @@
   $('miniChips').addEventListener('contextmenu', (e) => { e.preventDefault(); const c = e.target.closest('.chip'); if (c) changeScore(c.dataset.id, -1); });
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
 
-  ['classSelect', 'miniClassSelect', 'mcClassSelect'].forEach((id) => {
+  ['classSelect', 'miniClassSelect', 'mcClassSelect', 'dClassSelect'].forEach((id) => {
     $(id).onchange = (e) => {
       data.currentClassId = e.target.value;
       save(); renderClassSelect(); renderScores();

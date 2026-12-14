@@ -4,15 +4,59 @@ window.Countdown = (() => {
   const S = () => {
     const d = W.data.settings;
     if (!d.countdown) d.countdown = {};
-    return Object.assign(d.countdown, { mode: 'lights', range: 'mid', rhythm: true, fake: true, simon: false, ...d.countdown });
+    return Object.assign(d.countdown, { mode: 'lights', range: 'mid', rhythm: true, fake: true, simon: false, sound: true, ...d.countdown });
   };
   const RANGE = { low: { name: '一點點', lo: 0.7, hi: 1.7 }, mid: { name: '中等', lo: 0.5, hi: 2.6 }, high: { name: '很難猜', lo: 0.4, hi: 4.0 } };
   const rnd = (a, b) => a + Math.random() * (b - a);
   let cur = null;
 
-  // ---------- 聲音（跟著小工具的音效開關與音量） ----------
+  // ---------- 聲音（跟著小工具的音效開關與音量；搶答畫面右下角還有自己的開關） ----------
+  let cdBus = null;
+  function raw() {
+    const r = Sound.raw && Sound.raw(); if (!r) return null;
+    if (!cdBus || cdBus.ctx !== r.ctx) { const g = r.ctx.createGain(); g.connect(r.out); cdBus = { ctx: r.ctx, g }; }
+    cdBus.g.gain.setTargetAtTime(S().sound ? 1 : 0, r.ctx.currentTime, 0.02);
+    return { ctx: r.ctx, out: cdBus.g };
+  }
+  function noiseBuf(ctx) { const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+  function noise(at, dur, vol, type, f, f2) {
+    const r = raw(); if (!r) return;
+    const src = r.ctx.createBufferSource(), bp = r.ctx.createBiquadFilter(), g = r.ctx.createGain(), s = r.ctx.currentTime + at;
+    src.buffer = noiseBuf(r.ctx); bp.type = type; bp.frequency.setValueAtTime(f, s); if (f2) bp.frequency.exponentialRampToValueAtTime(f2, s + dur);
+    g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(vol, s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
+    src.connect(bp).connect(g).connect(r.out); src.start(s); src.stop(s + dur + 0.05);
+  }
+  // 街頭肌肉車 V8 引擎（即時合成）：鋸齒波＋次諧波＋點火脈動＋進氣噪音，經過失真與跟著轉速移動的濾波器
+  const V8 = { cyl: 8, idle: 850, max: 6800, drive: 18, lp0: 220, lpK: 0.32, am: 0.65, noise: 0.35, vol: 0.5 };
+  function engine() {
+    const r = raw(); if (!r) return null;
+    const ctx = r.ctx, t = ctx.currentTime;
+    const master = ctx.createGain(); master.gain.value = 0.0001; master.connect(r.out);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.2;
+    const sh = ctx.createWaveShaper(); const n = 2048, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = (1 + V8.drive) * x / (1 + V8.drive * Math.abs(x)); } sh.curve = c;
+    const am = ctx.createGain(); am.gain.value = 1 - V8.am;
+    sh.connect(lp).connect(am).connect(master);
+    const lfo = ctx.createOscillator(); lfo.type = 'square'; const lg = ctx.createGain(); lg.gain.value = V8.am; lfo.connect(lg).connect(am.gain);
+    const oscs = [['sawtooth', 1, 0.6, 0], ['square', 0.5, 0.45, 0], ['sawtooth', 2, 0.18, 12]].map(([type, mul, vol, det]) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.detune.value = det; g.gain.value = vol; o.connect(g).connect(sh); return { o, mul }; });
+    const nz = ctx.createBufferSource(); nz.buffer = noiseBuf(ctx); nz.loop = true;
+    const nb = ctx.createBiquadFilter(); nb.type = 'bandpass'; nb.Q.value = 1.5; const ng = ctx.createGain(); ng.gain.value = V8.noise; nz.connect(nb).connect(ng).connect(sh);
+    const set = (rpm, at = 0, glide = 0.08) => {
+      const s = ctx.currentTime + at, f = rpm / 60 * V8.cyl / 2;
+      oscs.forEach(({ o, mul }) => o.frequency.setTargetAtTime(f * mul, s, glide));
+      lfo.frequency.setTargetAtTime(f / 2, s, glide); nb.frequency.setTargetAtTime(f * 3, s, glide);
+      lp.frequency.setTargetAtTime(V8.lp0 + rpm * V8.lpK, s, glide);
+      master.gain.setTargetAtTime(V8.vol * (0.45 + 0.55 * Math.max(0, (rpm - V8.idle) / (V8.max - V8.idle))), s, glide);
+    };
+    oscs.forEach(({ o }) => o.start(t)); lfo.start(t); nz.start(t); set(V8.idle, 0, 0.01);
+    let dead = false;
+    return {
+      set,
+      rev(to) { set(to, 0, 0.07); set(V8.idle * 1.15, 0.22, 0.15); },
+      stop(fade = 0.15) { if (dead) return; dead = true; const s = ctx.currentTime; master.gain.setTargetAtTime(0.0001, s, fade / 4); [...oscs.map((x) => x.o), lfo, nz].forEach((o) => o.stop(s + fade + 0.2)); }
+    };
+  }
   function beep(f, dur = 0.15, type = 'square', vol = 0.18, at = 0, f2) {
-    const r = Sound.raw && Sound.raw(); if (!r) return;
+    const r = raw(); if (!r) return;
     const o = r.ctx.createOscillator(), g = r.ctx.createGain(), s = r.ctx.currentTime + at;
     o.type = type; o.frequency.setValueAtTime(f, s); if (f2) o.frequency.exponentialRampToValueAtTime(f2, s + dur);
     g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(vol, s + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
@@ -26,6 +70,10 @@ window.Countdown = (() => {
     fake() { beep(400, 0.18, 'sawtooth', 0.1, 0, 300); beep(300, 0.25, 'sawtooth', 0.08, 0.18, 220); },
     no() { beep(200, 0.35, 'square', 0.16, 0, 150); beep(150, 0.45, 'square', 0.14, 0.3, 100); },
     heart() { beep(70, 0.12, 'sine', 0.35); beep(60, 0.14, 'sine', 0.3, 0.16); },
+    // 賽車燈（街頭肌肉車版）
+    timer() { beep(1975, 0.13, 'square', 0.22); beep(3950, 0.13, 'sine', 0.06); },
+    bigHeart() { beep(65, 0.12, 'sine', 0.7); beep(55, 0.14, 'sine', 0.6, 0.16); beep(130, 0.1, 'triangle', 0.45); beep(110, 0.12, 'triangle', 0.4, 0.16); noise(0, 0.06, 0.25, 'lowpass', 400); noise(0.16, 0.06, 0.2, 'lowpass', 350); },
+    backfire(at, n) { for (let i = 0; i < n; i++) { const t = at + i * 0.09 + Math.random() * 0.04; noise(t, 0.07, 0.55, 'lowpass', 1400); beep(70, 0.08, 'sine', 0.35, t, 40); later(() => flame(), t); } },
     stop() { beep(1046, 0.08, 'square', 0.12); }
   };
 
@@ -43,6 +91,8 @@ window.Countdown = (() => {
   function close() {
     if (!cur) return;
     stopRun();
+    if (cur.eng) cur.eng.stop();
+    cancelAnimationFrame(cur.fxRaf);
     cur.root.remove();
     if (cur.wasSmall && W.display) window.api.toggleMax();
     const after = cur.onClose;
@@ -50,7 +100,48 @@ window.Countdown = (() => {
     if (after) after();
   }
   const later = (fn, s) => { const id = setTimeout(fn, s * 1000); cur.timers.push(id); return id; };
-  function stopRun() { if (!cur) return; cur.timers.forEach(clearTimeout); cur.timers = []; }
+  function stopRun() { if (!cur) return; cur.timers.forEach(clearTimeout); cur.timers = []; if (cur.eng) { cur.eng.stop(); cur.eng = null; } }
+  // ---------- 畫面特效：畫面震動、排氣管噴火、燒胎濃煙 ----------
+  function shakeFor(ms) { const s = cur.root.querySelector('.cd-stage'); if (!s) return; s.classList.add('cd-shake'); clearTimeout(shakeFor.t); shakeFor.t = setTimeout(() => s.classList.remove('cd-shake'), ms); }
+  function fxCanvas() {
+    let cv = cur.root.querySelector('.cd-fx'); if (!cv) return null;
+    if (!cur.fx) {
+      cur.fx = { parts: [] };
+      const loop = () => {
+        if (!cur) return;
+        const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+        if (cv.width !== Math.round(r.width * d)) { cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); }
+        const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height);
+        if (cur.fx.burnout > 0) { cur.fx.burnout--; if (cur.fx.burnout % 3 === 0) smoke(3, true); }
+        cur.fx.parts.forEach((p) => {
+          p.life -= p.d;
+          if (p.k === 'fire') {
+            p.x += p.vx; p.y += p.vy; p.vy *= 0.97; p.r *= 0.985;
+            const gr = g.createRadialGradient(p.x * r.width, p.y, 0, p.x * r.width, p.y, p.r);
+            gr.addColorStop(0, `rgba(255,250,200,${Math.max(0, p.life)})`); gr.addColorStop(0.4, `rgba(255,150,0,${Math.max(0, p.life) * 0.9})`); gr.addColorStop(1, 'rgba(255,40,0,0)');
+            g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.beginPath(); g.arc(p.x * r.width, p.y, p.r, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over';
+          } else {
+            p.x += p.vx / r.width; p.y += p.vy; p.r *= 1.012;
+            g.globalAlpha = Math.max(0, p.life) * 0.35; g.fillStyle = '#9aa0aa'; g.beginPath(); g.arc(p.x * r.width, p.y, p.r, 0, 7); g.fill(); g.globalAlpha = 1;
+          }
+        });
+        cur.fx.parts = cur.fx.parts.filter((p) => p.life > 0).slice(-700);
+        cur.fxRaf = requestAnimationFrame(loop);
+      };
+      cur.fxRaf = requestAnimationFrame(loop);
+    }
+    return cv;
+  }
+  function flame() {
+    const cv = fxCanvas(); if (!cv) return;
+    const h = cv.getBoundingClientRect().height;
+    [0.12, 0.88].forEach((fx) => { for (let i = 0; i < 26; i++) cur.fx.parts.push({ k: 'fire', x: fx, y: h * 0.98, vx: ((fx < 0.5 ? 1 : -1) * rnd(0.5, 3) + rnd(-0.6, 0.6)) / cv.getBoundingClientRect().width, vy: -rnd(3, 8), life: 1, d: rnd(0.025, 0.045), r: rnd(8, 20) }); });
+  }
+  function smoke(n, big) {
+    const cv = fxCanvas(); if (!cv) return;
+    const h = cv.getBoundingClientRect().height;
+    for (let i = 0; i < n; i++) cur.fx.parts.push({ k: 'smoke', x: Math.random(), y: h + 10, vx: rnd(-1.2, 1.2), vy: -rnd(0.6, 2.2), life: 1, d: rnd(0.006, 0.012), r: rnd(30, big ? 110 : 60) });
+  }
 
   function render() {
     const c = S(), lights = c.mode === 'lights';
@@ -68,13 +159,15 @@ window.Countdown = (() => {
              <button data-opt="simon" class="${c.simon ? 'on' : ''}" title="偶爾最後出現「不要舉手！」，練習忍住">🙅 老師說</button>`}</div>
         ${cur.back ? `<button class="cd-x cd-back" title="${cur.back}（Esc）">↩ ${cur.back}</button>` : '<button class="icon-btn cd-x" title="關閉（Esc）">✕</button>'}
       </div>
-      <div class="cd-stage">${lights ? lightsHTML() : '<div class="cd-num"></div>'}<div class="cd-msg"></div></div>
+      <div class="cd-stage"><canvas class="cd-fx"></canvas>${lights ? lightsHTML() : '<div class="cd-num"></div>'}<div class="cd-msg"></div></div>
+      <button class="cd-snd${c.sound ? '' : ' off'}" title="搶答的音效開關">${c.sound ? '🔊 音效：開' : '🔇 音效：關'}</button>
       <div class="cd-pick hidden"></div>
       <div class="cd-bottom"><button class="go cd-go">開始（空白鍵）</button></div>`;
     cur.root.querySelector('.cd-x').onclick = close;
     cur.root.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { if (cur.state === 'run') return; S().mode = b.dataset.mode; W.save(); cur.state = 'idle'; render(); });
     cur.root.querySelectorAll('[data-range]').forEach((b) => b.onclick = () => { S().range = b.dataset.range; W.save(); render(); });
     cur.root.querySelectorAll('[data-opt]').forEach((b) => b.onclick = () => { const k = b.dataset.opt; S()[k] = !S()[k]; W.save(); render(); });
+    cur.root.querySelector('.cd-snd').onclick = (e) => { e.stopPropagation(); e.currentTarget.blur(); S().sound = !S().sound; W.save(); const b = e.currentTarget; b.textContent = S().sound ? '🔊 音效：開' : '🔇 音效：關'; b.classList.toggle('off', !S().sound); raw(); };
     cur.root.querySelector('.cd-go').onclick = action;
     cur.root.querySelector('.cd-stage').onclick = action;
     cur.state = 'idle';
@@ -99,20 +192,25 @@ window.Countdown = (() => {
     cur.root.classList.add('running');
     if (S().mode === 'lights') runLights(); else runNum();
   }
+  // 賽車燈（街頭肌肉車版）：亮燈「逼逼逼」→ 熄燈時催油門、排氣管放炮 → 等最後一顆燈時大聲心跳＋畫面震（偶爾假震動騙人）→ 全部熄滅後靜音
   function runLights() {
     const r = RANGE[S().range] || RANGE.mid;
     msg('準備…', 'dim');
     [0, 1, 2].forEach((i) => lamp(i, false));
-    // 先一顆一顆亮起來，再一顆一顆熄滅；最後一顆熄滅的時間隨機
-    [0, 1, 2].forEach((i) => later(() => { lamp(i, true); SND.on(); }, 0.25 + i * 0.3));
-    let t = 0.25 + 0.6 + 0.9;
-    later(() => msg('全部熄滅才可以舉手！', 'dim'), 1.2);
-    later(() => { lamp(0, false); SND.off(); }, t);
+    cur.root.querySelectorAll('.cd-lamp').forEach((l) => l.classList.remove('green'));
+    cur.eng = engine();
+    [0, 1, 2].forEach((i) => later(() => { lamp(i, true); SND.timer(); }, 0.35 + i * 0.35));
+    let t = 0.35 + 0.7 + 1.0;
+    later(() => msg('全部熄滅才可以舉手！', 'dim'), 1.3);
+    const off = (i) => { lamp(i, false); if (cur.eng) cur.eng.rev(4200 + i * 600); SND.backfire(0.55, 2); shakeFor(260); };
+    later(() => off(0), t);
     t += rnd(0.85, 1.15);
-    later(() => { lamp(1, false); SND.off(); }, t);
-    t += rnd(r.lo, r.hi);
-    // 等最後一顆的時候，心跳聲
-    for (let k = t - 0.9; k > t - 3.5 && k > 0; k -= 0.75) later(() => SND.heart(), k);
+    later(() => off(1), t);
+    later(() => { if (cur.eng) cur.eng.set(1800, 0, 0.2); }, t + 0.6);
+    const wait = rnd(r.lo, r.hi);
+    for (let k = t + 0.5; k < t + wait - 0.25; k += 0.62) later(() => { SND.bigHeart(); shakeFor(150); }, k);
+    if (wait > 1.4) later(() => { shakeFor(420); smoke(4); }, t + rnd(0.7, wait - 0.6));
+    t += wait;
     later(() => { lamp(2, false); go(); }, t);
   }
   function runNum() {
@@ -137,7 +235,13 @@ window.Countdown = (() => {
   }
   function go() {
     cur.state = 'done'; cur.root.classList.remove('running');
-    SND.go(); flash('flash-go');
+    if (S().mode === 'lights') {
+      // 全部熄滅：不出聲（避免吵到隔壁上課），只留畫面：綠燈、燒胎濃煙、排氣管噴火、震動
+      if (cur.eng) { cur.eng.stop(); cur.eng = null; }
+      cur.root.querySelectorAll('.cd-lamp').forEach((l) => l.classList.add('green'));
+      fxCanvas(); cur.fx.burnout = 108; shakeFor(1200); [0, 250, 600].forEach((ms) => later(() => flame(), ms / 1000));
+    } else SND.go();
+    flash('flash-go');
     msg('舉手！', 'ok');
     setGo('再來一次（空白鍵）');
     const r = cur.root.getBoundingClientRect();
