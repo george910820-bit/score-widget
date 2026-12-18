@@ -1275,3 +1275,10 @@ body.is-mini.mini-card #display { display: none; }
 /* 展示模式：組別可以直接切換 */
 .d-class-sel { -webkit-app-region: no-drag; font: inherit; font-size: 28px; font-weight: bold; color: inherit; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.3); border-radius: 12px; padding: 2px 10px; cursor: pointer; max-width: 40vw; }
 .d-class-sel option { color: #222; }
+
+/* 搶答小遊戲（iframe）：填滿中間的舞台 */
+.cd-stage.game { align-items: stretch; justify-content: stretch; gap: 0; padding: 0 1vw; }
+.cd-game { flex: 1; width: 100%; min-height: 0; border: 0; border-radius: 18px; background: transparent; display: block; box-shadow: 0 1.5vmin 4vmin rgba(0,0,0,.35); }
+.cd-hint { opacity: .9; font-size: 16px; }
+.cd-hint b { color: #ffd23f; }
+.cd-tabs { flex-wrap: wrap; }

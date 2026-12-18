@@ -4,6 +4,9 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
+// 搶答小遊戲放在 iframe 裡，讓它們不用再點一次也能出聲音
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 // ---------- 資料存放位置 ----------
 // 免安裝版（portable）：資料放在 exe 旁邊的「加分小工具資料」資料夾，
 // 這樣整個資料夾放在 D 槽、隨身碟或雲端同步資料夾都能帶著走，不怕還原卡。

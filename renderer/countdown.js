@@ -1,11 +1,24 @@
-// ⏱ 搶答倒數：🚦 賽車燈（最後一顆燈熄滅的時間每次不一樣）／🔢 傳統 321（可加：節奏隨機、假動作、老師說）
+// ⏱ 搶答倒數：🚦 賽車燈（最後一顆燈熄滅的時間每次不一樣）＋四個視覺小遊戲（龜兔賽跑、快槍手、吹氣球、拍手節奏，放在 games/ 資料夾，用 iframe 嵌進來）
 window.Countdown = (() => {
   'use strict';
   const S = () => {
     const d = W.data.settings;
     if (!d.countdown) d.countdown = {};
-    return Object.assign(d.countdown, { mode: 'lights', range: 'mid', rhythm: true, fake: true, simon: false, sound: true, ...d.countdown });
+    const c = Object.assign(d.countdown, { mode: 'lights', range: 'mid', raceLen: 'mid', sound: true, ...d.countdown });
+    if (!MODES[c.mode]) c.mode = 'race';   // 舊版的「傳統 321」已經拿掉，改成龜兔賽跑
+    return c;
   };
+  // 模式：賽車燈是小工具自己畫的；其他四個是 games/ 裡的小遊戲；🎲 隨機每一次從四個小遊戲挑一個
+  const MODES = {
+    lights: { name: '🚦 賽車燈', hint: '紅燈會一顆一顆熄滅，<b>全部熄滅才可以舉手！</b>' },
+    race: { name: '🐢🐇 龜兔賽跑', game: 'race', hint: '有一隻<b>撞斷終點帶</b>才可以舉手！' },
+    quickdraw: { name: '🤠 快槍手', game: 'quickdraw', hint: '警長<b>真的開槍（火光＋砰）</b>才可以舉手！拔出別的東西不算' },
+    balloon: { name: '🎈 吹氣球', game: 'balloon', hint: '氣球<b>爆掉</b>才可以舉手！' },
+    clap: { name: '👏 拍手節奏', game: 'clap', hint: '猴子<b>沒拍到鈸</b>的那一下，就舉手！' },
+    rand: { name: '🎲 隨機', hint: '每一次隨機出一個小遊戲，看清楚再舉手！' }
+  };
+  const GAMES = ['race', 'quickdraw', 'balloon', 'clap'];
+  const RACE_LEN = { short: '短', mid: '中', long: '長' };
   const RANGE = { low: { name: '一點點', lo: 0.7, hi: 1.7 }, mid: { name: '中等', lo: 0.5, hi: 2.6 }, high: { name: '很難猜', lo: 0.4, hi: 4.0 } };
   const rnd = (a, b) => a + Math.random() * (b - a);
   let cur = null;
@@ -148,36 +161,62 @@ window.Countdown = (() => {
   }
 
   function render() {
-    const c = S(), lights = c.mode === 'lights';
+    const c = S(), mode = c.mode, lights = mode === 'lights', M = MODES[mode];
     cur.root.innerHTML = `
       <div class="cd-top">
         <div class="cd-title">⏱ 搶答倒數</div>
-        <div class="cd-tabs">
-          <button data-mode="lights" class="${lights ? 'sel' : ''}">🚦 賽車燈</button>
-          <button data-mode="num" class="${lights ? '' : 'sel'}">🔢 傳統 321</button>
-        </div>
+        <div class="cd-tabs">${Object.entries(MODES).map(([k, v]) => `<button data-mode="${k}" class="${mode === k ? 'sel' : ''}">${v.name}</button>`).join('')}</div>
         <div class="cd-opts">${lights
           ? `<span class="cd-ol">最後一顆燈多久熄：</span>${Object.entries(RANGE).map(([k, v]) => `<button data-range="${k}" class="${c.range === k ? 'on' : ''}">${v.name}</button>`).join('')}`
-          : `<button data-opt="rhythm" class="${c.rhythm ? 'on' : ''}" title="每一拍的長短不一樣，最後一拍特別難猜">🎲 節奏隨機</button>
-             <button data-opt="fake" class="${c.fake ? 'on' : ''}" title="偶爾數到 1 之後故意停住：「1 又 1/2…」">🤡 假動作</button>
-             <button data-opt="simon" class="${c.simon ? 'on' : ''}" title="偶爾最後出現「不要舉手！」，練習忍住">🙅 老師說</button>`}</div>
+          : mode === 'race' ? `<span class="cd-ol">比賽多長：</span>${Object.entries(RACE_LEN).map(([k, v]) => `<button data-len="${k}" class="${c.raceLen === k ? 'on' : ''}">${v}</button>`).join('')}`
+          : `<span class="cd-ol cd-hint">${M.hint}</span>`}</div>
         ${cur.back ? `<button class="cd-x cd-back" title="${cur.back}（Esc）">↩ ${cur.back}</button>` : '<button class="icon-btn cd-x" title="關閉（Esc）">✕</button>'}
       </div>
-      <canvas class="cd-fx"></canvas><div class="cd-stage">${lights ? lightsHTML() : '<div class="cd-num"></div>'}<div class="cd-msg"></div></div>
+      <canvas class="cd-fx"></canvas><div class="cd-stage${lights ? '' : ' game'}">${lights ? lightsHTML() + '<div class="cd-msg"></div>' : `<iframe class="cd-game" title="小遊戲"></iframe>`}</div>
       <button class="cd-snd${c.sound ? '' : ' off'}" title="搶答的音效開關">${c.sound ? '🔊 音效：開' : '🔇 音效：關'}</button>
       <div class="cd-pick hidden"></div>
       <div class="cd-bottom"><button class="go cd-go">開始（空白鍵）</button></div>`;
     cur.root.querySelector('.cd-x').onclick = close;
     cur.root.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { if (cur.state === 'run') return; S().mode = b.dataset.mode; W.save(); cur.state = 'idle'; render(); });
     cur.root.querySelectorAll('[data-range]').forEach((b) => b.onclick = () => { S().range = b.dataset.range; W.save(); render(); });
-    cur.root.querySelectorAll('[data-opt]').forEach((b) => b.onclick = () => { const k = b.dataset.opt; S()[k] = !S()[k]; W.save(); render(); });
-    cur.root.querySelector('.cd-snd').onclick = (e) => { e.stopPropagation(); e.currentTarget.blur(); S().sound = !S().sound; W.save(); const b = e.currentTarget; b.textContent = S().sound ? '🔊 音效：開' : '🔇 音效：關'; b.classList.toggle('off', !S().sound); raw(); };
+    cur.root.querySelectorAll('[data-len]').forEach((b) => b.onclick = () => { S().raceLen = b.dataset.len; W.save(); cur.root.querySelectorAll('[data-len]').forEach((q) => q.classList.toggle('on', q === b)); });
+    cur.root.querySelector('.cd-snd').onclick = (e) => { e.stopPropagation(); e.currentTarget.blur(); S().sound = !S().sound; W.save(); const b = e.currentTarget; b.textContent = S().sound ? '🔊 音效：開' : '🔇 音效：關'; b.classList.toggle('off', !S().sound); raw(); gameSound(); };
     cur.root.querySelector('.cd-go').onclick = action;
     cur.root.querySelector('.cd-stage').onclick = action;
-    cur.state = 'idle';
+    cur.state = 'idle'; cur.game = null;
     setGo('開始（空白鍵）');
-    msg(lights ? '按「開始」，紅燈會一顆一顆熄滅，<b>全部熄滅才可以舉手！</b>' : '按「開始」倒數，<b>看到「舉手！」才可以舉手</b>');
+    if (lights) msg('按「開始」，' + M.hint);
+    else loadGame(M.game || GAMES[(Math.random() * GAMES.length) | 0]);
   }
+  // ---------- 小遊戲（iframe）：載入、開始、音效、舉手那一刻 ----------
+  function loadGame(kind, then) {
+    const f = cur.root.querySelector('.cd-game'); if (!f) return;
+    if (cur.game && cur.game.kind === kind && cur.game.ready) { if (then) then(); return; }
+    cur.game = { kind, ready: false };
+    const g = cur.game;
+    f.onload = () => { if (cur && cur.game === g) { g.ready = true; gameSound(); if (then) then(); } };
+    f.src = `games/${kind}.html?embed`;
+  }
+  function post(m) { const f = cur && cur.root.querySelector('.cd-game'); if (f && f.contentWindow) f.contentWindow.postMessage(Object.assign({ src: 'widget' }, m), '*'); }
+  function gameSound() { if (!cur || !cur.game) return; post({ cmd: 'sound', on: !!(S().sound && Sound.raw && Sound.raw()) }); }
+  function runGame() {
+    const mode = S().mode, kind = MODES[mode].game || GAMES[(Math.random() * GAMES.length) | 0];
+    loadGame(kind, () => { gameSound(); post({ cmd: 'start', opts: { len: S().raceLen } }); });
+  }
+  // 小遊戲說「舉手！」：等它的特效播一下，再跳出選學生加分
+  function gameTrigger() {
+    if (!cur || cur.state !== 'run') return;
+    cur.state = 'done'; cur.root.classList.remove('running');
+    setGo('再來一次（空白鍵）');
+    later(() => showPick(), cur.game && cur.game.kind === 'clap' ? 1.0 : 1.4);
+  }
+  window.addEventListener('message', (e) => {
+    const d = e.data || {}; if (!cur || d.src !== 'mini') return;
+    if (d.ev === 'trigger') gameTrigger();
+    else if (d.ev === 'click') action();
+    else if (d.ev === 'key:Escape') close();
+    else if (d.ev === 'key: ' || d.ev === 'key:Enter') action();
+  });
   function lightsHTML() { return `<div class="cd-gantry">${[0, 1, 2].map((i) => `<div class="cd-pod"><div class="cd-lamp" data-l="${i}"></div><div class="cd-lamp" data-l="${i}"></div></div>`).join('')}</div>`; }
   const msg = (h, cls) => { const m = cur.root.querySelector('.cd-msg'); m.innerHTML = h; m.className = 'cd-msg' + (cls ? ' ' + cls : ''); };
   const setGo = (t) => { cur.root.querySelector('.cd-go').textContent = t; };
@@ -194,7 +233,7 @@ window.Countdown = (() => {
     hidePick();
     cur.state = 'run'; setGo('倒數中…');
     cur.root.classList.add('running');
-    if (S().mode === 'lights') runLights(); else runNum();
+    if (S().mode === 'lights') runLights(); else runGame();
   }
   // 賽車燈（街頭肌肉車版）：亮燈「逼逼逼」→ 熄燈時催油門、排氣管放炮 → 等最後一顆燈時大聲心跳＋畫面震（偶爾假震動騙人）→ 全部熄滅後靜音
   function runLights() {
@@ -217,26 +256,6 @@ window.Countdown = (() => {
     t += wait;
     later(() => { lamp(2, false); go(); }, t);
   }
-  function runNum() {
-    const c = S(), num = cur.root.querySelector('.cd-num');
-    msg('');
-    const show = (txt, cls, sound) => { num.textContent = txt; num.className = 'cd-num ' + cls; void num.offsetWidth; num.classList.add('pop'); if (sound) sound(); };
-    const gap = () => (c.rhythm ? rnd(0.7, 1.3) : 1);
-    let t = 0.2;
-    show('', '', null);
-    later(() => show('3', 'n3', () => SND.num(0)), t); t += gap();
-    later(() => show('2', 'n2', () => SND.num(1)), t); t += gap();
-    later(() => show('1', 'n1', () => SND.num(2)), t);
-    // 假動作：數到 1 之後故意停住
-    if (c.fake && Math.random() < 0.3) {
-      t += rnd(0.9, 1.4);
-      const f = ['1 又 1/2…', '還沒～ 😜', '0.5…', '1 又 3/4…', '嘿嘿…'][(Math.random() * 5) | 0];
-      later(() => { show(f, 'fake', SND.fake); msg('還沒喔！手放好～', 'dim'); }, t);
-      t += rnd(0.8, 1.6);
-    } else t += c.rhythm ? rnd(0.6, 2.2) : 1;
-    if (c.simon && Math.random() < 0.2) later(() => { show('🙅', 'no', SND.no); noHands(); }, t);
-    else later(() => { show('✋', 'ok', null); go(); }, t);
-  }
   function go() {
     cur.state = 'done'; cur.root.classList.remove('running');
     if (S().mode === 'lights') {
@@ -244,7 +263,7 @@ window.Countdown = (() => {
       if (cur.eng) { cur.eng.stop(); cur.eng = null; }
       cur.root.querySelectorAll('.cd-lamp').forEach((l) => l.classList.add('green'));
       fxCanvas(); cur.fx.burnout = 108; shakeFor(1200); [0, 250, 600].forEach((ms) => later(() => flame(), ms / 1000));
-    } else SND.go();
+    }
     flash('flash-go');
     msg('舉手！', 'ok');
     setGo('再來一次（空白鍵）');
@@ -282,12 +301,6 @@ window.Countdown = (() => {
   }
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  function noHands() {
-    cur.state = 'done'; cur.root.classList.remove('running');
-    flash('flash-no');
-    msg('老師沒說「舉手」！<b>不要舉手！</b><br><small>有舉手的人這題要放下喔</small>', 'no');
-    setGo('再來一次（空白鍵）');
-  }
   function onKey(e) {
     if (!cur) return false;
     if (e.key === 'Escape') { close(); return true; }
