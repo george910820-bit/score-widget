@@ -1,0 +1,11 @@
+小遊戲錄音來源（全部 CC0 公有領域，不需標註；這裡留紀錄方便查）
+- bang（槍聲）：OpenGameArt「Gunshot Sounds」by Tabasco（cz.wav 第一槍）
+- draw（拔槍唰）：OpenGameArt「Swishes Sound Pack」（swish-7）
+- blow、pop（吹氣、爆掉）：OpenGameArt「Balloon sounds」
+- crash（鈸）：OpenGameArt「52 CC0 drums and synths」（cymbal0）
+- gong（鑼）、boing（彈簧）：OpenGameArt「100 CC0 SFX」（gong_01、spring_04）
+- squeak（橡皮鴨）：OpenGameArt「Squeak toy sounds」（squeak2）
+- cheer（歡呼）：OpenGameArt「Applause in a large hall or church」
+- m_race：OpenGameArt「Children's March Theme」
+- m_western：OpenGameArt「Spaghetti Western」by Spring Spring
+- m_party：OpenGameArt「Feel good island」

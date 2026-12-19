@@ -1,10 +1,10 @@
-// ⏱ 搶答倒數：🚦 賽車燈（最後一顆燈熄滅的時間每次不一樣）＋四個視覺小遊戲（龜兔賽跑、快槍手、吹氣球、拍手節奏，放在 games/ 資料夾，用 iframe 嵌進來）
+// ⏱ 搶答倒數：🚦 賽車燈（最後一顆燈熄滅的時間每次不一樣）＋四個視覺小遊戲（龜兔賽跑、快槍手、吹氣球、拍手節奏，放在 games/ 資料夾，用 iframe 嵌進來；每個動作都有音效＋背景音樂，錄音在 games/sounds.js）
 window.Countdown = (() => {
   'use strict';
   const S = () => {
     const d = W.data.settings;
     if (!d.countdown) d.countdown = {};
-    const c = Object.assign(d.countdown, { mode: 'lights', range: 'mid', raceLen: 'mid', sound: true, ...d.countdown });
+    const c = Object.assign(d.countdown, { mode: 'lights', range: 'mid', raceLen: 'mid', sound: true, music: true, ...d.countdown });
     if (!MODES[c.mode]) c.mode = 'race';   // 舊版的「傳統 321」已經拿掉，改成龜兔賽跑
     return c;
   };
@@ -173,7 +173,7 @@ window.Countdown = (() => {
         ${cur.back ? `<button class="cd-x cd-back" title="${cur.back}（Esc）">↩ ${cur.back}</button>` : '<button class="icon-btn cd-x" title="關閉（Esc）">✕</button>'}
       </div>
       <canvas class="cd-fx"></canvas><div class="cd-stage${lights ? '' : ' game'}">${lights ? lightsHTML() + '<div class="cd-msg"></div>' : `<iframe class="cd-game" title="小遊戲"></iframe>`}</div>
-      <button class="cd-snd${c.sound ? '' : ' off'}" title="搶答的音效開關">${c.sound ? '🔊 音效：開' : '🔇 音效：關'}</button>
+      <div class="cd-sndbar">${lights ? '' : `<button class="cd-mus${c.music ? '' : ' off'}" title="小遊戲的背景音樂開關">${c.music ? '🎵 音樂：開' : '🎵 音樂：關'}</button>`}<button class="cd-snd${c.sound ? '' : ' off'}" title="搶答的音效開關">${c.sound ? '🔊 音效：開' : '🔇 音效：關'}</button></div>
       <div class="cd-pick hidden"></div>
       <div class="cd-bottom"><button class="go cd-go">開始（空白鍵）</button></div>`;
     cur.root.querySelector('.cd-x').onclick = close;
@@ -181,6 +181,8 @@ window.Countdown = (() => {
     cur.root.querySelectorAll('[data-range]').forEach((b) => b.onclick = () => { S().range = b.dataset.range; W.save(); render(); });
     cur.root.querySelectorAll('[data-len]').forEach((b) => b.onclick = () => { S().raceLen = b.dataset.len; W.save(); cur.root.querySelectorAll('[data-len]').forEach((q) => q.classList.toggle('on', q === b)); });
     cur.root.querySelector('.cd-snd').onclick = (e) => { e.stopPropagation(); e.currentTarget.blur(); S().sound = !S().sound; W.save(); const b = e.currentTarget; b.textContent = S().sound ? '🔊 音效：開' : '🔇 音效：關'; b.classList.toggle('off', !S().sound); raw(); gameSound(); };
+    const mb = cur.root.querySelector('.cd-mus');
+    if (mb) mb.onclick = (e) => { e.stopPropagation(); mb.blur(); S().music = !S().music; W.save(); mb.textContent = S().music ? '🎵 音樂：開' : '🎵 音樂：關'; mb.classList.toggle('off', !S().music); gameSound(); };
     cur.root.querySelector('.cd-go').onclick = action;
     cur.root.querySelector('.cd-stage').onclick = action;
     cur.state = 'idle'; cur.game = null;
@@ -198,7 +200,8 @@ window.Countdown = (() => {
     f.src = `games/${kind}.html?embed`;
   }
   function post(m) { const f = cur && cur.root.querySelector('.cd-game'); if (f && f.contentWindow) f.contentWindow.postMessage(Object.assign({ src: 'widget' }, m), '*'); }
-  function gameSound() { if (!cur || !cur.game) return; post({ cmd: 'sound', on: !!(S().sound && Sound.raw && Sound.raw()) }); }
+  // 小遊戲的音效、背景音樂：跟著搶答的兩個開關，小工具整體關掉音效時也一起安靜
+  function gameSound() { if (!cur || !cur.game) return; const all = !!(Sound.raw && Sound.raw()); post({ cmd: 'sound', on: !!(S().sound && all) }); post({ cmd: 'music', on: !!(S().music && all) }); }
   function runGame() {
     const mode = S().mode, kind = MODES[mode].game || GAMES[(Math.random() * GAMES.length) | 0];
     loadGame(kind, () => { gameSound(); post({ cmd: 'start', opts: { len: S().raceLen } }); });

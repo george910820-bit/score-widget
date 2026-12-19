@@ -1269,8 +1269,9 @@ body.is-mini.mini-card #display { display: none; }
 .cd-lamp.green { background: radial-gradient(circle at 40% 35%, #e8ffe8, #3dff6a 35%, #00a63a 75%); box-shadow: 0 0 7vmin #3dff6a, inset 0 0 1vmin rgba(255,255,255,.5); }
 .cd-shake { animation: cdShake .12s linear infinite; }
 @keyframes cdShake { 0% { transform: translate(3px, -2px); } 25% { transform: translate(-3px, 2px); } 50% { transform: translate(2px, 2px); } 75% { transform: translate(-2px, -3px); } }
-.cd-snd { position: absolute; right: 14px; bottom: 14px; z-index: 5; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.1); color: #fff; border-radius: 999px; padding: 9px 15px; font-size: 15px; font-weight: bold; cursor: pointer; }
-.cd-snd.off { background: #37415f; opacity: .85; }
+.cd-sndbar { position: absolute; right: 14px; bottom: 14px; z-index: 5; display: flex; gap: 8px; }
+.cd-snd, .cd-mus { border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.1); color: #fff; border-radius: 999px; padding: 9px 15px; font-size: 15px; font-weight: bold; cursor: pointer; }
+.cd-snd.off, .cd-mus.off { background: #37415f; opacity: .85; }
 .cd-msg.ok { color: #ffb300; text-shadow: 0 0 4vmin rgba(255,120,0,.8); }
 /* 展示模式：組別可以直接切換 */
 .d-class-sel { -webkit-app-region: no-drag; font: inherit; font-size: 28px; font-weight: bold; color: inherit; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.3); border-radius: 12px; padding: 2px 10px; cursor: pointer; max-width: 40vw; }
