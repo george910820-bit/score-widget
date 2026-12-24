@@ -207,22 +207,24 @@
           <label class="field inline">1 張入場券要用幾點換
             <input id="inZonePrice" type="number" min="1" max="999" step="1" class="num-in">
           </label>
-          <p class="muted">學生用點數換入場券（點數會扣掉），再用入場券玩遊樂場裡的 8 種遊戲。換之前會提醒：這些點數也可以存起來換獎勵（機會成本）。左下角和展示模式右上角的 🎡 可以快速開關。</p>
+          <p class="muted">學生用點數換入場券（點數會扣掉），再用入場券玩遊樂場裡的 10 種遊戲。換之前會提醒：這些點數也可以存起來換獎勵（機會成本）。左下角和展示模式右上角的 🎡 可以快速開關。</p>
         </div>
         <div class="card">
           <h3>🕹️ 遊樂場的遊戲</h3>
-          <label class="field inline">🧸 夾娃娃機：對準後夾中的機率（%）
-            <input id="inClawGrip" type="number" min="0" max="100" step="5" class="num-in">
-          </label>
-          <label class="field inline">🧸 夾到娃娃得幾點
-            <input id="inClawPrize" type="number" min="1" max="999" step="1" class="num-in">
-          </label>
-          <label class="field inline">✨ 金色娃娃：對準後夾中的機率（%）
-            <input id="inClawGoldGrip" type="number" min="0" max="100" step="5" class="num-in">
-          </label>
-          <label class="field inline">✨ 夾到金色娃娃得幾點
-            <input id="inClawGoldPrize" type="number" min="1" max="999" step="1" class="num-in">
-          </label>
+          <b>🧸 夾娃娃機（一局 1 張入場券）</b>
+          <table class="cw-set"><tr><th></th><th>點數</th><th>夾牢 %</th></tr>
+            <tr><th>迷你娃娃</th><td><input id="inClawSpts" type="number" min="0" max="999" class="num-in"></td><td><input id="inClawSp" type="number" min="0" max="100" class="num-in"></td></tr>
+            <tr><th>中娃娃</th><td><input id="inClawMpts" type="number" min="0" max="999" class="num-in"></td><td><input id="inClawMp" type="number" min="0" max="100" class="num-in"></td></tr>
+            <tr><th>✨ 金色大娃娃</th><td><input id="inClawLpts" type="number" min="0" max="999" class="num-in"></td><td><input id="inClawLp" type="number" min="0" max="100" class="num-in"></td></tr>
+            <tr><th>🎁 神秘扭蛋</th><td>獎品</td><td><input id="inClawCp" type="number" min="0" max="100" class="num-in"></td></tr>
+          </table>
+          <label class="field inline">掉幾次之後必中<input id="inClawPity" type="number" min="1" max="20" class="num-in"></label>
+          <label class="field inline">夾到又滑掉，安慰幾點<input id="inClawSlip" type="number" min="0" max="20" class="num-in"></label>
+          <label class="field inline">移動秒數（0＝不限時）<input id="inClawAim" type="number" min="0" max="60" class="num-in"></label>
+          <label class="field inline">每人每天幾次（0＝不限）<input id="inClawDaily" type="number" min="0" max="50" class="num-in"></label>
+          <label class="field inline">對準難度<select id="inClawTol"><option value="1.4">簡單</option><option value="1">普通</option><option value="0.7">困難</option></select></label>
+          <label class="check"><input id="inClawShake" type="checkbox"> 畫面震動</label>
+          <label class="field">神秘扭蛋的獎品（一行一個，12 個字以內最清楚）<textarea id="inClawCaps" rows="4"></textarea></label>
           <p class="muted" id="clawEv"></p>
           <label class="field">🔵 彈珠台 9 格的點數（左到右，用逗號分開）
             <input id="inPlinko" type="text">
@@ -362,7 +364,7 @@
         </div>
       </div>
 
-      <p class="version">學生加分小工具 v7.13.0</p>
+      <p class="version">學生加分小工具 v7.14.0</p>
     </div>
   </section>
 

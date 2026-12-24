@@ -20,6 +20,10 @@ window.Research = (() => {
   const pad = (n) => String(n).padStart(2, '0');
   const dateOf = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
 
+  // 規則改版後加的欄位（舊資料沒有，匯出時賽車和夾娃娃機的舊資料標成 v1）
+  const EXTRA = ['rule', 'track', 'laps', 'grid', 'sec', 'help'];
+  const RULED = { 虎尾大賽車: 1, 夾娃娃機: 1 };
+
   // 共用：寫一列
   function push(s, ev, game, f) {
     const r = R();
@@ -60,16 +64,17 @@ window.Research = (() => {
     if (o.p !== undefined && o.p !== '') f.p = r1(o.p);
     if (o.prize !== undefined) f.prize = o.prize;
     if (o.cost !== undefined) f.cost = o.cost;
+    EXTRA.forEach((k) => { if (o[k] !== undefined) f[k] = o[k]; });
     if (o.ev !== undefined) f.evp = r1(o.ev);
     else if (o.p !== undefined && o.prize !== undefined && o.cost !== undefined) f.evp = r1(o.p / 100 * o.prize - o.cost);
     push(s, '決定', game, f);
   }
 
   // 結果：淨得＝拿到的點數－用掉的入場券價值
-  function outcome(s, game, prize, tickets, note) {
+  function outcome(s, game, prize, tickets, note, rx) {
     const net = prize - tickets * price();
-    const res = resultOf(net);
-    push(s, '結果', game, { prize, cost: tickets * price(), net, result: res, note: note || '' });
+    const res = (rx && rx.result) || resultOf(net);   // 扭蛋獎品沒有點數，但算贏
+    push(s, '結果', game, { prize, cost: tickets * price(), net, result: res, note: note || '', ...(rx || {}) });
     R().last[s.id] = { game, result: res, net };
   }
 
@@ -82,7 +87,8 @@ window.Research = (() => {
     ['ev', '事件'], ['game', '遊戲'], ['kind', '機率／技巧'], ['choice', '選項'], ['round', '第幾次／第幾關'],
     ['sunk', '前面連續失敗次數'], ['p', '中獎機率%'], ['prize', '可得或拿到(點)'], ['cost', '成本(點)'], ['evp', '期望值(點)'],
     ['net', '淨得(點)'], ['result', '結果'], ['prevGame', '上一個遊戲'], ['prevResult', '上一次結果'],
-    ['same', '跟上一次同遊戲'], ['score', '點數(事件後)'], ['tickets', '入場券(事件後)'], ['note', '備註']
+    ['same', '跟上一次同遊戲'], ['score', '點數(事件後)'], ['tickets', '入場券(事件後)'], ['note', '備註'],
+    ['rule', '規則版本'], ['track', '賽道'], ['laps', '圈數'], ['grid', '起跑位置'], ['sec', '完賽秒數'], ['help', '加油等級']
   ];
   const cell = (v) => {
     if (v === undefined || v === null) return '';
@@ -93,7 +99,7 @@ window.Research = (() => {
   function csv(rows) {
     rows = rows || R().log;
     const head = COLS.map((c) => c[1]).join(',');
-    const body = rows.map((r) => COLS.map(([k]) => cell(k === 't' ? localTime(r.t) : r[k])).join(',')).join('\r\n');
+    const body = rows.map((r) => COLS.map(([k]) => cell(k === 't' ? localTime(r.t) : k === 'rule' && !r.rule && RULED[r.game] && (r.ev === '決定' || r.ev === '結果') ? 'v1' : r[k])).join(',')).join('\r\n');
     return '﻿' + head + '\r\n' + body + '\r\n';
   }
 
@@ -127,7 +133,7 @@ window.Research = (() => {
         }
         x.lastOut = { game: r.game, result: r.result };
         if (r.game === '猜大小' && Number(r.prize) === 0) x.hiloBust++;
-        if (r.game === '夾娃娃機' && Number(r.prize) === 0) x.clawFail++;
+        if (r.game === '夾娃娃機' && (r.rule ? r.result === '輸' : Number(r.prize) === 0)) x.clawFail++;
       } else if (r.ev === '存入') x.saved++;
       else if (r.ev === '到期領回') x.claimed++;
       else if (r.ev === '提早領回') x.early++;

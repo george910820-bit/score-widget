@@ -1,17 +1,21 @@
-// 🏎️ 虎尾大賽車：2～4 人在大屏上一起比賽（每人 2 張入場券，前三名分獎池）
+// 🏎️ 虎尾大賽車：2～4 人在大屏上一起比賽（每人 2 張入場券，完賽都有獎金）
+// 規則版本 v1.1：碰車不再一直減速、起跑位置隨機、獎金改成人人都有（研究紀錄會標版本，跟舊資料分開）
 (() => {
   'use strict';
   const K = Arcade.kit;
   const LAPS = 3;
+  const RULE = 'v1.1';
+  const TAIL = 30;               // 第一名衝線後，最多再等幾秒
   const SC = 1.6;               // 車子放大倍數
   const KEYS = [
-    { l: 'a', r: 'd', g: 'w', label: 'A・D・W' },
-    { l: 'ArrowLeft', r: 'ArrowRight', g: 'ArrowUp', label: '←・→・↑' },
-    { l: 'j', r: 'l', g: 'i', label: 'J・L・I' },
-    { l: '4', r: '6', g: '8', label: '4・6・8' }
+    // 用「實體按鍵位置」判斷，注音輸入法、NumLock、大小寫都不影響
+    { l: ['KeyA'], r: ['KeyD'], g: ['KeyW'], label: 'A・D・W' },
+    { l: ['ArrowLeft'], r: ['ArrowRight'], g: ['ArrowUp'], label: '←・→・↑' },
+    { l: ['KeyJ'], r: ['KeyL'], g: ['KeyI'], label: 'J・L・I' },
+    { l: ['Numpad4', 'Digit4'], r: ['Numpad6', 'Digit6'], g: ['Numpad8', 'Digit8'], label: '4・6・8' }
   ];
-  const SPLIT = { 2: [0.6, 0.4], 3: [0.5, 0.3, 0.2], 4: [0.5, 0.3, 0.2] };
-  const MEDAL = ['🥇', '🥈', '🥉', '4'];
+  const SPLIT = { 2: [24, 16], 3: [26, 20, 14], 4: [30, 22, 16, 12] };   // 照這個比例分，零頭給第 1 名
+  const MEDAL = ['🥇', '🥈', '🥉', '④'];
   const hex = (n) => '#' + n.toString(16).padStart(6, '0');
   const esc = K.esc, sleep = K.sleep;
   const assistOn = () => K.A().kartAssist !== false;
@@ -25,7 +29,7 @@
   }
   function prizesFor(n) {
     const pot = n * 2 * K.price(), sp = SPLIT[n] || SPLIT[4];
-    const pr = sp.map((f) => Math.floor(pot * f));
+    const sum = sp.reduce((a, b) => a + b, 0), pr = sp.map((f) => Math.floor(pot * f / sum));
     pr[0] += pot - pr.reduce((a, b) => a + b, 0);
     return { pot, pr };
   }
@@ -40,9 +44,10 @@
     }
     let players = (student.zoneTickets || 0) >= 2 ? [student] : [];
     let R = null; // 3D 的東西（比賽時才建立）
-    let music = null, raf = 0;
-    const keyState = {};
-    sh.cleanup.push(() => { cancelAnimationFrame(raf); if (music) music.stop(); if (R) { try { R.renderer.dispose(); R.renderer.forceContextLoss(); } catch (e) { /* ignore */ } } window.removeEventListener('keyup', onKeyUp); });
+    let music = null, raf = 0, again = false;
+    let offRace = () => {};       // 每場比賽結束時，把這場加的監聽拿掉
+    const dropR = () => { if (!R) return; try { R.renderer.dispose(); R.renderer.forceContextLoss(); } catch (e) { /* ignore */ } R = null; };
+    sh.cleanup.push(() => { cancelAnimationFrame(raf); if (music) music.stop(); offRace(); dropR(); });
 
     // ================= 報名 =================
     function lobby() {
@@ -52,7 +57,7 @@
       const C = RaceModel.CAR_COLORS;
       sh.stage.innerHTML = `<div class="kt-lobby">
         <h1>🏎️ 虎尾大賽車</h1>
-        <div class="kt-sub">每人付 🎟 2 張入場券・2～4 人一起比賽・跑 ${LAPS} 圈・前三名分獎池</div>
+        <div class="kt-sub">每人付 🎟 2 張入場券・2～4 人一起比賽・跑 ${LAPS} 圈・完賽都有獎金</div>
         <div class="kt-slots">${[0, 1, 2, 3].map((i) => {
           const s = players[i], c = hex(C[i].body);
           return s
@@ -76,17 +81,30 @@
       sh.stage.querySelector('#ktStart').onclick = start;
     }
 
-    function start() {
+    let starting = false;
+    async function start() {
+      if (starting) return;
       if (players.length < 2) { W.toast('至少要 2 個人才能比賽', false); return; }
       if (players.some((s) => (s.zoneTickets || 0) < 2)) { W.toast('有人入場券不夠', false); lobby(); return; }
-      W.snapshot('虎尾大賽車');
-      players.forEach((s) => {
-        s.zoneTickets -= 2;
-        if (s !== student) Research.pick(s, '虎尾大賽車');
-        Research.decide(s, '虎尾大賽車', '參加比賽', { cost: 2 * K.price(), note: `${players.length} 人一起比` });
-      });
-      W.save();
-      race();
+      starting = true;
+      try {
+        // 視窗太小時 3、4 號的按鈕會在畫面外：先放大視窗
+        await K.roomy(sh, 900); if (sh.closed) return;
+        if (sh.stage.clientWidth < 700) { W.toast('視窗太小，請先把小工具放大再比賽', false); return; }
+        // 先把 3D 畫面開起來，確定能玩才收入場券
+        try { race(); } catch (e) {
+          console.error(e); cancelAnimationFrame(raf); offRace(); dropR(); lobby();
+          W.toast('3D 畫面開不起來，沒有扣入場券。關掉其他程式再試一次', false); return;
+        }
+        W.snapshot('虎尾大賽車');
+        players.forEach((s) => {
+          s.zoneTickets -= 2;
+          if (again || s !== student) Research.pick(s, '虎尾大賽車');
+          Research.decide(s, '虎尾大賽車', '參加比賽', { cost: 2 * K.price(), note: `${players.length} 人一起比`, rule: RULE, laps: LAPS });
+        });
+        again = true;
+        W.save(); sh.sub();
+      } finally { starting = false; }
     }
 
     // ================= 比賽 =================
@@ -123,14 +141,15 @@
       // 加速帶的位置
       const pads = world.boosts.map((b) => { const p = world.pts[b.k], t = world.tang(b.k); return { x: p.x - t.z * b.off, z: p.z + t.x * b.off }; });
       // 車
+      const grid = players.map((_, i) => i); for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }   // 起跑位置每場隨機
       const cars = players.map((s, i) => {
         const mesh = RaceModel.kart(i, driverOf(s, i)); mesh.scale.setScalar(SC); scene.add(mesh);
         const flame = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.35, 12), new THREE.MeshBasicMaterial({ color: 0xff9100, transparent: true, opacity: 0.9 }));
         flame.rotation.x = -Math.PI / 2; flame.position.set(0, 0.12, -0.52); flame.visible = false; mesh.add(flame);
-        const row = Math.floor(i / 2), side = i % 2 ? 1 : -1;
+        const row = Math.floor(grid[i] / 2), side = grid[i] % 2 ? 1 : -1;
         const k0 = N - 12 - row * 16, p = world.pts[k0], t = world.tang(k0);
         const off = side * 0.55;
-        return { s, i, mesh, flame, x: p.x - t.z * off, z: p.z + t.x * off, h: Math.atan2(t.x, t.z), v: 0, k: k0, lap: -1, fin: 0, time: 0, boost: 0, inp: { l: false, r: false, g: false }, steer: 0, place: i + 1 };
+        return { s, i, grid: grid[i] + 1, mesh, flame, x: p.x - t.z * off, z: p.z + t.x * off, h: Math.atan2(t.x, t.z), v: 0, k: k0, lap: -1, fin: 0, time: 0, boost: 0, inp: { l: false, r: false, g: false }, steer: 0, place: i + 1 };
       });
       cars.forEach((c) => { c.mesh.position.set(c.x, 0, c.z); c.mesh.rotation.y = c.h; });
       // 小地圖
@@ -146,26 +165,38 @@
         const s0 = world.pts[0]; mg.fillStyle = '#fff'; mg.fillRect(MX(s0.x) - 2, MZ(s0.z) - 8, 4, 16);
         cars.slice().sort((a, b) => b.place - a.place).forEach((c) => { mg.fillStyle = hex(C[c.i].body); mg.strokeStyle = '#fff'; mg.lineWidth = 3; mg.beginPath(); mg.arc(MX(c.x), MZ(c.z), 7, 0, Math.PI * 2); mg.fill(); mg.stroke(); });
       }
-      // 控制：觸控（多點）＋鍵盤
-      wrap.querySelectorAll('.kb').forEach((b) => {
-        const c = cars[Number(b.dataset.p)], key = b.dataset.b;
-        const on = (e) => { e.preventDefault(); c.inp[key] = true; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } };
-        const off = () => { c.inp[key] = false; b.classList.remove('on'); };
-        b.addEventListener('pointerdown', on);
-        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => b.addEventListener(ev, off));
-        b.addEventListener('contextmenu', (e) => e.preventDefault());
-      });
+      // 控制：觸控（多點）＋鍵盤。每顆按鈕記住「哪些手指按著」，全部放開才算放開
+      const btns = [...wrap.querySelectorAll('.kb')].map((el) => ({ el, c: cars[Number(el.dataset.p)], key: el.dataset.b, ptr: new Set(), kb: false }));
+      const sync = (b) => { const on = b.kb || b.ptr.size > 0; b.c.inp[b.key] = on; b.el.classList.toggle('on', on); };
+      const hitBtn = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY), k = el && el.closest && el.closest('.kb'); return k ? btns.find((b) => b.el === k) : null; };
+      const lift = (id) => btns.forEach((b) => { if (b.ptr.delete(id)) sync(b); });
+      const padsEl = wrap.querySelector('.kt-pads'), held = new Set();
+      padsEl.addEventListener('pointerdown', (e) => { const b = hitBtn(e); if (!b || e.button) return; e.preventDefault(); if (e.target.releasePointerCapture) { try { e.target.releasePointerCapture(e.pointerId); } catch (er) { /* 沒有抓住 */ } } held.add(e.pointerId); b.ptr.add(e.pointerId); sync(b); });
+      const pMove = (e) => { if (!held.has(e.pointerId)) return; const b = hitBtn(e), old = btns.find((x) => x.ptr.has(e.pointerId)); if (b === old) return; if (b && old && b.c !== old.c) return; lift(e.pointerId); if (b) { b.ptr.add(e.pointerId); sync(b); } };   // 手指滑到旁邊的按鈕也有反應
+      const pUp = (e) => { held.delete(e.pointerId); lift(e.pointerId); };
+      padsEl.addEventListener('contextmenu', (e) => e.preventDefault());
       const setKey = (e, down) => {
-        const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
         let hit = false;
-        cars.forEach((c, i) => ['l', 'r', 'g'].forEach((b) => { if (KEYS[i][b] === k) { c.inp[b] = down; hit = true; const el = wrap.querySelector(`.kb[data-p="${i}"][data-b="${b}"]`); if (el) el.classList.toggle('on', down); } }));
+        btns.forEach((b) => { if (KEYS[b.c.i][b.key].includes(e.code)) { b.kb = down; sync(b); hit = true; } });
         return hit;
       };
       sh.onKey = (e) => setKey(e, true) || e.key === ' ';
-      onKeyUp = (e) => setKey(e, false);
-      window.addEventListener('keyup', onKeyUp);
+      const kUp = (e) => setKey(e, false);
+      const letGo = () => { held.clear(); btns.forEach((b) => { b.kb = false; b.ptr.clear(); sync(b); }); };   // 切換視窗時全部放開，避免卡住
+      const vis = () => { if (document.hidden) { letGo(); if (music) { music.stop(); music = null; } } else if (phase === 'race' && !ended && !music) { music = Sound.loopMusic(); if (finalLapShown) music.fast(); } };
+      window.addEventListener('pointermove', pMove); window.addEventListener('pointerup', pUp); window.addEventListener('pointercancel', pUp);
+      window.addEventListener('keyup', kUp); window.addEventListener('blur', letGo); document.addEventListener('visibilitychange', vis);
       // 老師提早結束
-      wrap.querySelector('#ktStop').onclick = async () => { if (await W.confirm('要提早結束這場比賽嗎？\n會照現在的名次發獎。', '結束')) finishAll(); };
+      wrap.querySelector('#ktStop').onclick = async () => {
+        if (phase === 'count') {   // 還沒開始跑：取消並退票
+          if (!(await W.confirm('比賽還沒開始，要取消嗎？\n入場券會退回給每個人。', '取消比賽')) || ended || sh.closed) return;
+          if (phase !== 'count') { finishAll(); return; }
+          ended = true; cancelAnimationFrame(raf); offRace(); dropR();
+          players.forEach((s) => { s.zoneTickets = (s.zoneTickets || 0) + 2; Research.decide(s, '虎尾大賽車', '取消比賽（退票）', { cost: 0, rule: RULE }); });
+          W.save(); sh.sub(); lobby(); return;
+        }
+        if (await W.confirm('要提早結束這場比賽嗎？\n會照現在的名次發獎。', '結束')) finishAll();
+      };
 
       const big = wrap.querySelector('#ktBig');
       const bigMsg = (html, ms = 1200, cls = '') => { big.innerHTML = html; big.className = 'kt-big on ' + cls; clearTimeout(bigMsg.t); if (ms) bigMsg.t = setTimeout(() => { big.className = 'kt-big'; }, ms); };
@@ -183,10 +214,16 @@
         camera.lookAt(camS.x - camS.h * 0.05, 0, camS.z + camS.h * 0.16);
       };
       const resize = () => { const w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
-      const ro = new ResizeObserver(resize); ro.observe(wrap); sh.cleanup.push(() => ro.disconnect());
+      const ro = new ResizeObserver(resize); ro.observe(wrap);
+      offRace = () => {
+        ro.disconnect(); offRace = () => {}; sh.onKey = null;
+        window.removeEventListener('pointermove', pMove); window.removeEventListener('pointerup', pUp); window.removeEventListener('pointercancel', pUp);
+        window.removeEventListener('keyup', kUp); window.removeEventListener('blur', letGo); document.removeEventListener('visibilitychange', vis);
+      };
       resize(); fitCam(0, true);
 
-      let phase = 'count', t0 = 0, lastT = performance.now(), firstFinT = 0, lastBump = 0, finalLapShown = false;
+      let phase = 'count', raceT = 0, lastT = performance.now(), firstFinT = 0, lastBump = 0, finalLapShown = false, tailWarn = false;
+      const bumpT = {};             // 兩台車上次互撞的時間：0.5 秒內只減速一次
       const finishOrder = [];
       const nearestK = (c) => {
         let best = c.k, bd = 1e9;
@@ -201,7 +238,7 @@
         cars.forEach((c) => { const el = wrap.querySelector('#ktPl' + c.i); if (el) el.textContent = `第 ${c.place} 名`; });
       }
       function step(dt, now) {
-        const raceT = (now - t0) / 1000;
+        raceT += dt;               // 比賽時間只算「真的有在跑」的時間，縮小視窗時會暫停
         const alive = cars.filter((c) => !c.fin);
         const rankOf = (c) => alive.slice().sort((a, b) => prog(b) - prog(a)).indexOf(c);
         cars.forEach((c) => {
@@ -231,18 +268,21 @@
             const want = Math.atan2(ap.x - c.x, ap.z - c.z);
             const pull = (sIn ? 0.7 : 2.4) * (off ? 1.6 : 1) * grip;
             c.h += angDiff(want, c.h) * Math.min(1, pull * dt);
+            // 車頭最多偏離賽道方向 50 度：一直按同一邊也不會原地打轉
+            const th = Math.atan2(t.x, t.z), dv = angDiff(c.h, th);
+            if (Math.abs(dv) > 0.87) c.h = th + Math.sign(dv) * 0.87;
           }
           c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt;
           // 外圍的牆
           const lat2 = (c.x - cp.x) * nx + (c.z - cp.z) * nz, lim = TW / 2 + 1.0;
-          if (Math.abs(lat2) > lim) { const push = Math.abs(lat2) - lim; c.x -= Math.sign(lat2) * nx * push; c.z -= Math.sign(lat2) * nz * push; c.v *= 0.7; if (now - lastBump > 250) { Sound.clunk(); lastBump = now; } }
+          if (Math.abs(lat2) > lim) { const push = Math.abs(lat2) - lim; c.x -= Math.sign(lat2) * nx * push; c.z -= Math.sign(lat2) * nz * push; c.v = Math.min(c.v, VMAX * 0.45); if (now - lastBump > 250) { Sound.clunk(); lastBump = now; } }
           // 加速帶
           pads.forEach((p) => { if (c.boost <= 0.2 && Math.hypot(p.x - c.x, p.z - c.z) < 0.6) { c.boost = 1.3; Sound.launch(); } });
         });
         // 車子互撞
         for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
           const A = cars[a], B = cars[b], dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz), min = 0.72;
-          if (d > 0 && d < min) { const push = (min - d) / 2, ux = dx / d, uz = dz / d; A.x -= ux * push; A.z -= uz * push; B.x += ux * push; B.z += uz * push; A.v *= 0.96; B.v *= 0.96; if (now - lastBump > 300) { Sound.tap(0.6); lastBump = now; } }
+          if (d > 0 && d < min) { const push = (min - d) / 2, ux = dx / d, uz = dz / d; A.x -= ux * push; A.z -= uz * push; B.x += ux * push; B.z += uz * push; const bk = a * 4 + b; if (raceT - (bumpT[bk] ?? -9) > 0.5) { A.v *= 0.9; B.v *= 0.9; Sound.tap(0.6); } bumpT[bk] = raceT; }
         }
         // 畫面
         cars.forEach((c) => {
@@ -250,7 +290,8 @@
           const wh = c.mesh.userData.wheels; wh.forEach((w, j) => { w.rotation.x += c.v * dt / 0.09 / SC; if (j < 2) w.rotation.y = c.steer * 0.4; });
           c.flame.visible = c.boost > 0; if (c.boost > 0) c.flame.scale.set(1, 0.8 + Math.random() * 0.6, 1);
         });
-        if (firstFinT && (raceT - firstFinT > 20 || cars.every((c) => c.fin))) finishAll();
+        if (firstFinT && !tailWarn && raceT - firstFinT > TAIL - 10 && cars.some((c) => !c.fin)) { tailWarn = true; bigMsg('⏰ 還有 10 秒！', 1600, 'warn'); Sound.bell(); }
+        if (firstFinT && (raceT - firstFinT > TAIL || cars.every((c) => c.fin))) finishAll();
         if (raceT > 240) finishAll();
       }
       function onFinish(c, raceT) {
@@ -266,7 +307,7 @@
         const rest = cars.filter((c) => !c.fin).sort((a, b) => prog(b) - prog(a));
         rest.forEach((c) => { c.fin = finishOrder.length + 1; finishOrder.push(c); });
         if (music) { music.stop(); music = null; }
-        setTimeout(() => podium(finishOrder.slice()), 1200);
+        setTimeout(() => { if (!sh.closed) podium(finishOrder.slice()); }, 1200);
       }
       // 主迴圈
       const loop = (now) => {
@@ -278,7 +319,7 @@
           const el = wrap.querySelector('#ktLap');
           const lead = cars.slice().sort((a, b) => a.place - b.place)[0];
           const lapN = Math.min(LAPS, Math.max(1, lead.lap + 1));
-          const sec = (now - t0) / 1000;
+          const sec = raceT;
           if (el) el.innerHTML = `🏁 第 <b>${lapN}</b> / ${LAPS} 圈 <span class="tm">${String(Math.floor(sec / 60)).padStart(2, '0')}:${(sec % 60).toFixed(1).padStart(4, '0')}</span>`;
           updateRanks();
         }
@@ -291,10 +332,10 @@
       // 倒數
       (async () => {
         const lights = (k) => `<div class="kt-lights">${[0, 1, 2].map((j) => `<i class="${j < k ? 'on' : ''}"></i>`).join('')}</div>`;
-        for (let k = 1; k <= 3; k++) { bigMsg(`<div class="cd">${4 - k}</div>${lights(k)}`, 0); Sound.tick(); await sleep(800); if (sh.closed) return; }
+        for (let k = 1; k <= 3; k++) { bigMsg(`<div class="cd">${4 - k}</div>${lights(k)}`, 0); Sound.tick(); await sleep(800); if (sh.closed || ended) return; }
         bigMsg('<div class="cd go">GO！</div>', 900, 'go'); Sound.launch();
-        phase = 'race'; t0 = performance.now(); lastT = t0;
-        music = Sound.loopMusic();
+        phase = 'race'; lastT = performance.now();
+        if (!document.hidden) music = Sound.loopMusic();
       })();
     }
 
@@ -302,7 +343,8 @@
     function podium(order) {
       const THREE = window.THREE;
       const n = order.length, { pr } = prizesFor(n);
-      order.forEach((c, r) => { c.prize = pr[r] || 0; K.record(c.s, '虎尾大賽車', 2, c.prize, { rank: r + 1, players: n }); });
+      order.forEach((c, r) => { c.prize = pr[r] || 0; K.record(c.s, '虎尾大賽車', 2, c.prize, { rank: r + 1, players: n }, { rule: RULE, laps: LAPS, grid: c.grid, sec: c.time ? c.time.toFixed(1) : '' }); });
+      offRace(); sh.sub();
       R.podium = true; cancelAnimationFrame(raf);
       const { renderer, camera } = R;
       const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a1a5e);
@@ -335,11 +377,10 @@
         raf = requestAnimationFrame(loop);
       };
       raf = requestAnimationFrame(loop);
-      wrap.querySelector('#ktAgain').onclick = () => { alive = false; cancelAnimationFrame(raf); try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* ignore */ } R = null; FX.clear(sh.root); players = players.filter((s) => (s.zoneTickets || 0) >= 2); lobby(); };
+      wrap.querySelector('#ktAgain').onclick = () => { alive = false; cancelAnimationFrame(raf); dropR(); FX.clear(sh.root); players = players.filter((s) => (s.zoneTickets || 0) >= 2); lobby(); };
       wrap.querySelector('#ktBack').onclick = () => sh.close();
     }
 
-    let onKeyUp = () => {};
     sh.onSpace = () => {};
     lobby();
   }

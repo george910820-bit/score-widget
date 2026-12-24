@@ -8,7 +8,10 @@ window.Arcade = (() => {
   const Z = () => W.data.settings.zone;
   const A = () => W.data.settings.arcade;
   const price = () => Number(Z().price) || 10;
-  const grip0 = () => { const g = Number(A().clawGrip); return Number.isFinite(g) ? g : 30; };
+  // 夾娃娃機的規則（老師可改）；平面版也用同一套中娃娃的機率
+  const clawCfg = () => A().claw;
+  const grip0 = () => { const g = Number(clawCfg().size.M.p); return Number.isFinite(g) ? g : 50; };
+  const clawPrize0 = () => Math.max(1, Number(clawCfg().size.M.pts) || 15);
 
   // ---------- 共用：遊戲畫面框架 ----------
   let cur = null;
@@ -61,6 +64,13 @@ window.Arcade = (() => {
     return sh;
   }
 
+  // 3D 遊戲需要大畫面：視窗太小就先放大，離開遊戲時縮回來
+  async function roomy(sh, minW) {
+    if (sh.grown || sh.stage.clientWidth >= minW || !window.api || !window.api.toggleMax) return;
+    sh.grown = true; sh.cleanup.push(() => window.api.toggleMax());
+    await window.api.toggleMax(); await sleep(350);
+  }
+
   // 用入場券（按「復原」可以整個退回）
   function spend(s, n, game) {
     if ((s.zoneTickets || 0) < n) { W.toast('入場券不夠，先回遊樂場用點數換', false); Sound.minus(); return false; }
@@ -70,18 +80,20 @@ window.Arcade = (() => {
     return true;
   }
   // 記錄結果：贏到的點數加到 ⭐
-  function record(s, game, tickets, prize, extra) {
+  // rx：只寫進研究紀錄的欄位（規則版本、賽道、完賽秒數…）
+  function record(s, game, tickets, prize, extra, rx0) {
+    const { win, ...rx } = rx0 || {};
     if (prize > 0) s.score += prize;
     W.data.history.push({
       t: new Date().toISOString(), type: 'arcade', classId: W.cls().id, studentId: s.id, name: s.name,
-      delta: prize, score: s.score, item: game, tickets, prize, win: prize > 0, ...(extra || {})
+      delta: prize, score: s.score, item: game, tickets, prize, win: win === undefined ? prize > 0 : win, ...(extra || {})
     });
     const note = Object.entries(extra || {}).map(([k, v]) => `${NOTE[k] || k}=${v === true ? '是' : v}`).join('；');
-    Research.outcome(s, game, prize, tickets, note);
+    Research.outcome(s, game, prize, tickets, note, rx);
     W.save();
     W.renderAll();
   }
-  const NOTE = { slot: '落在第幾格(0起)', tries: '這次連玩第幾次', rounds: '猜對幾關', lost: '輸掉的獎金', closed: '中途關掉', racer: '押', winner: '贏的是', bet: '押法', place: '押的那隻跑第幾名', hits: '打中', plush: '夾到', newPlush: '收藏冊新的一隻', mistakes: '翻錯', pairs: '幾對', flips: '按擋板次數', rank: '名次', players: '幾人一起', floors: '蓋了幾層', perfects: '完美次數', house: '房子' };
+  const NOTE = { capsule: '扭蛋獎品', clawMiss: '沒夾到', slot: '落在第幾格(0起)', tries: '這次連玩第幾次', rounds: '猜對幾關', lost: '輸掉的獎金', closed: '中途關掉', racer: '押', winner: '贏的是', bet: '押法', place: '押的那隻跑第幾名', hits: '打中', plush: '夾到', newPlush: '收藏冊新的一隻', mistakes: '翻錯', pairs: '幾對', flips: '按擋板次數', rank: '名次', players: '幾人一起', floors: '蓋了幾層', perfects: '完美次數', house: '房子' };
   const ticketWorth = (n) => `${n} 張入場券（值 ${n * price()} 點）`;
 
   // =====================================================================
@@ -348,284 +360,84 @@ window.Arcade = (() => {
 
   // ---------- 3D 夾娃娃機 ----------
   const webglOK = (() => { let v = null; return () => { if (v !== null) return v; try { const c = document.createElement('canvas'); v = !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { v = false; } return v; }; })();
+  const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  const CLAW_RULE = 'v2', CLAW_SIZE = { S: '迷你', M: '', L: '金色大', C: '神秘扭蛋' };
   function claw(student, back) {
-    if (!window.THREE || !window.ClawModel || !webglOK()) return claw2d(student, back);
-    const sh = shell({ student, icon: '🧸', title: '夾娃娃機', bg: '#120a2a', back });
-    sh.root.classList.add('c3');
-    sh.stage.innerHTML = `<div class="c3-wrap"><canvas class="c3-cv"></canvas>
-      <div class="c3-hud"><button class="c3-b" id="c3View">👀 看側邊</button><button class="c3-b" id="c3Book">📒 收藏冊</button></div>
-      <div class="c3-tip" id="c3Tip"></div></div>`;
-    const wrap = sh.stage.querySelector('.c3-wrap'), cv = wrap.querySelector('canvas'), tip = wrap.querySelector('#c3Tip');
-    let M;
-    try { M = ClawModel.create(cv, { gold: 1 }); } catch (e) { console.error(e); sh.close(true); return claw2d(student, back); }
-    const st = M.state;
-    sh.root.__claw = M; // 方便測試
-    const TOP = st.y;
-    const HOME = { x: 0.1, z: 0.05 };
-    const v = { x: 0, z: 0 }, keys = {};
-    let tries = 0, failRun = 0, raf = 0, last = performance.now(), side = false, view = null, aimed = null, closed = false;
-    const goldGrip = () => { const g = Number(A().clawGoldGrip); return Number.isFinite(g) ? Math.max(0, Math.min(100, g)) : 15; };
-    const prizeOf = (p) => (p && p.userData.gold ? Math.max(1, Number(A().clawGoldPrize) || 100) : Math.max(1, Number(A().clawPrize) || 30));
-    // 鏡頭
-    const V = {
-      player: () => { const a = cv.clientWidth / Math.max(1, cv.clientHeight); return { p: [0, 1.52, a < 1.15 ? 1.95 : 1.68], t: [0, 1.02, 0.05], fov: a < 1.15 ? 46 : 41 }; },
-      side: () => ({ p: [1.65, 1.38, 0.0], t: [0, 1.1, 0], fov: 42 }),
-      door: () => ({ p: [-0.12, 0.6, 1.4], t: [-0.3, 0.33, 0.42], fov: 34 })
-    };
-    let cam = V.player();
-    const camTo = (name, ms = 650) => new Promise((res) => {
-      const to = V[name](), from = { p: [...cam.p], t: [...cam.t], fov: cam.fov }, t0 = performance.now();
-      view = name;
-      const step = (now) => {
-        if (closed) { res(); return; }
-        let k = Math.min(1, (now - t0) / ms); k = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-        cam = { p: from.p.map((x, i) => x + (to.p[i] - x) * k), t: from.t.map((x, i) => x + (to.t[i] - x) * k), fov: from.fov + (to.fov - from.fov) * k };
-        if (k < 1) requestAnimationFrame(step); else res();
-      };
-      requestAnimationFrame(step);
-    });
-    const resize = () => { const w = wrap.clientWidth, h = wrap.clientHeight; if (w && h) { M.resize(w, h); if (view === 'player' || !view) cam = V.player(); } };
-    const ro = new ResizeObserver(resize); ro.observe(wrap);
-    // 找爪子正下方的娃娃（優先最上面那隻）
-    function findAim() {
-      let best = null;
-      M.prizes.forEach((p) => {
-        const d = Math.hypot(p.position.x - st.x, p.position.z - st.z);
-        if (d < 0.075 * p.scale.x && (!best || p.position.y > best.position.y)) best = p;
-      });
-      return best;
-    }
-    const restY = (x, z, self) => (M.prizes.some((q) => q !== self && q.position.y < M.FLOOR + 0.03 && Math.hypot(q.position.x - x, q.position.z - z) < 0.12) ? M.FLOOR + 0.09 : M.FLOOR);
-    const loop = (now) => {
-      if (closed) return;
-      const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      const kx = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0), kz = (keys.ArrowDown || keys.s ? 1 : 0) - (keys.ArrowUp || keys.w ? 1 : 0);
-      let mx = kx || v.x, mz = kz || -v.z;
-      if (sh.busy) { mx = 0; mz = 0; }
-      // 側面視角時，搖桿的左右變成前後（跟著鏡頭轉）
-      const dx = side ? mz : mx, dz = side ? -mx : mz;
-      if (dx || dz) {
-        st.x = Math.max(-M.LIM.x, Math.min(M.LIM.x, st.x + dx * 0.36 * dt));
-        st.z = Math.max(-M.LIM.z, Math.min(M.LIM.z, st.z + dz * 0.36 * dt));
-        if (!st.moving) { st.moving = true; }
-      } else st.moving = false;
-      st.vx = dx; st.vz = -dz;
-      // 爪子移動時輕輕晃
-      M.claw.rotation.z += ((-dx * 0.12) - M.claw.rotation.z) * 0.08;
-      M.claw.rotation.x += ((dz * 0.12) - M.claw.rotation.x) * 0.08;
-      if (!sh.busy) {
-        aimed = findAim();
-        M.aim.material.color.set(aimed ? (aimed.userData.gold ? 0xffd54f : 0x69f0ae) : 0xffffff);
-        M.aim.position.y = aimed ? aimed.position.y + 0.3 * aimed.scale.x : M.FLOOR + 0.004;
-        M.aim.visible = true;
-        tip.textContent = aimed ? (aimed.userData.gold ? '✨ 對準金色娃娃了！' : '✅ 對準了！按「夾」') : '';
-        tip.className = 'c3-tip' + (aimed ? ' on' : '') + (aimed && aimed.userData.gold ? ' gold' : '');
-      } else { M.aim.visible = false; tip.textContent = ''; tip.className = 'c3-tip'; }
-      M.setViewVec(cam.p, cam.t, cam.fov);
-      M.render(now / 1000);
-      if (typeof placeHints === 'function') placeHints();
-      raf = requestAnimationFrame(loop);
-    };
-    const tw = (obj, key, to, ms, ease) => new Promise((res) => {
-      const from = obj[key], t0 = performance.now();
-      const step = (now) => {
-        if (closed) { res(); return; }
-        let p = Math.min(1, (now - t0) / ms);
-        p = ease === 'in' ? p * p : ease === 'out' ? 1 - (1 - p) * (1 - p) : p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-        obj[key] = from + (to - from) * p;
-        if (p < 1) requestAnimationFrame(step); else res();
-      };
-      requestAnimationFrame(step);
-    });
-    // 娃娃掉下去（簡單的重力＋彈一下）
-    const fall = (p, toY, ms = 520) => new Promise((res) => {
-      const y0 = p.position.y, rx = p.rotation.x, rz = p.rotation.z, spin = (Math.random() - 0.5) * 1.2, t0 = performance.now();
-      const step = (now) => {
-        if (closed) { res(); return; }
-        const k = Math.min(1, (now - t0) / ms);
-        const b = k < 0.75 ? Math.pow(k / 0.75, 2) : 1 - Math.sin((k - 0.75) / 0.25 * Math.PI) * 0.12;
-        p.position.y = y0 + (toY - y0) * b;
-        p.rotation.x = rx + spin * k * 0.6; p.rotation.z = rz + spin * k * 0.4;
-        if (k < 1) requestAnimationFrame(step); else res();
-      };
-      requestAnimationFrame(step);
-    });
-    function spawnPrize() {
-      const types = ClawModel.PLUSH_TYPES;
-      let x = 0, z = 0, ok = false;
-      for (let n = 0; n < 40 && !ok; n++) {
-        x = -0.3 + Math.random() * 0.68; z = -0.3 + Math.random() * 0.6;
-        ok = !(x < M.chute.x + M.chute.s / 2 + 0.07 && z > M.chute.z - M.chute.s / 2 - 0.07) && !M.prizes.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < 0.15);
-      }
-      const y = restY(x, z);
-      const p = M.addPrize(types[Math.floor(Math.random() * types.length)], x, z, y + 0.5, Math.random() * 6, (Math.random() - 0.5) * 0.3, Math.random() < 0.08);
-      fall(p, y, 600);
-    }
-    async function drop() {
-      if (sh.busy) return;
-      if (!spend(student, 1, '夾娃娃機')) return;
-      tries++;
-      const target = findAim();
-      const gp = target ? (target.userData.gold ? goldGrip() : Math.max(0, Math.min(100, grip0()))) : 0;
-      Research.decide(student, '夾娃娃機', target && target.userData.gold ? '夾（金色娃娃）' : '夾', { p: gp, prize: prizeOf(target), cost: price(), round: tries, sunk: failRun, note: target ? (target.userData.gold ? '對準金色娃娃' : '爪子有對準娃娃') : '爪子沒對準' });
-      sh.setBusy(true); sh.sub(); sh.hideResult(); FX.clear(sh.root);
-      v.x = v.z = 0;
-      // 3D 按鈕按下去
-      M.btn.position.y -= 0.014; setTimeout(() => { M.btn.position.y += 0.014; }, 220);
-      Sound.lever();
-      await tw(st, 'open', 1, 300);
-      const downY = target ? target.position.y + 0.27 * target.scale.x : M.FLOOR + 0.24;
-      await tw(st, 'y', downY, 1300, 'in');
-      await tw(st, 'open', 0, 380);
-      Sound.clunk();
-      const success = !!target && Math.random() * 100 < gp;
-      if (target) M.heldSlot.attach(target);
-      const stopWait = target ? FX.suspense(sh.root, 1500) : () => {};
-      let prize = 0;
-      if (target && !success) {
-        await tw(st, 'y', downY + 0.18 + Math.random() * 0.2, 900, 'out');
-        stopWait();
-        // 爪子沒抓緊，娃娃滑下去
-        tw(st, 'open', 0.45, 160);
-        M.prizeGroup.attach(target);
-        Sound.zero();
-        await fall(target, restY(target.position.x, target.position.z, target));
-        await tw(st, 'y', TOP, 700);
-        await tw(st, 'open', 0.25, 200);
-      } else if (success) {
-        await tw(st, 'y', TOP, 1300, 'out');
-        stopWait();
-        await Promise.all([tw(st, 'x', M.chute.x, 1300), tw(st, 'z', M.chute.z, 1300)]);
-        await tw(st, 'open', 1, 260);
-        M.prizeGroup.attach(target);
-        Sound.clunk();
-        await fall(target, M.FLOOR - 0.45, 520);
-        target.visible = false;
-        M.prizeGroup.remove(target);
-        M.prizes.splice(M.prizes.indexOf(target), 1);
-        // 鏡頭拉到取物口，擋板打開，娃娃出現
-        await camTo('door', 700);
-        const won = ClawModel.plush(target.userData.type, target.userData.gold);
-        won.scale.setScalar(0.78); won.rotation.set(-0.1, 0.25, 0); won.position.set(0, 0, 0.02);
-        M.prizeSlot.add(won);
-        await tw(M.flapPivot.rotation, 'x', -1.1, 350, 'out');
-        prize = prizeOf(target);
-        const k = plushKey(target.userData.type, target.userData.gold);
-        if (!student.plush || typeof student.plush !== 'object') student.plush = {};
-        const isNew = !student.plush[k];
-        student.plush[k] = (student.plush[k] || 0) + 1;
-        FX.win(sh.root, 'big', sh.root.querySelector('.fx-behind'));
-        record(student, '夾娃娃機', 1, prize, { tries, plush: (target.userData.gold ? '金' : '') + ClawModel.PLUSH_NAMES[target.userData.type], newPlush: isNew });
-        failRun = 0;
-        sh.sub();
-        await sleep(600);
-        sh.setBusy(false);
-        const name = (target.userData.gold ? '✨金色' : '') + ClawModel.PLUSH_NAMES[target.userData.type];
-        sh.result(`🎉 夾到${name}！`, true, [
-          `得到 ${prize} 點${isNew ? '，收藏冊多了一隻新朋友！' : ''}`,
-          `在這台一共用了 ${ticketWorth(tries)}`
-        ], [
-          ...(student.zoneTickets > 0 ? [{ label: '再夾一次', primary: true, onClick: () => reset(won) }] : []),
-          { label: '📒 看收藏冊', onClick: () => { reset(won); openBook(student, sh.root); } },
-          { label: '不玩了', onClick: () => sh.close() }
-        ]);
-        spawnPrize();
-        return;
-      } else {
-        await tw(st, 'y', TOP, 1100, 'out');
-        Sound.zero();
-      }
-      record(student, '夾娃娃機', 1, 0, { tries });
-      failRun += 1;
-      sh.sub();
-      await sleep(300);
-      sh.setBusy(false);
-      sh.result('沒夾到…', false, [
-        target ? '差一點…娃娃滑下去了' : '爪子下面沒有娃娃（對準時，娃娃頭上會出現綠色圈圈）',
-        `在這台已經用了 ${ticketWorth(tries)}`,
-        '用掉的拿不回來；下一次夾中的機率還是一樣，不會因為前面失敗就比較容易。'
-      ], [
-        ...(student.zoneTickets > 0 ? [{ label: '再夾一次', primary: true, onClick: () => {} }] : []),
-        { label: '不玩了', onClick: () => sh.close() }
-      ]);
-    }
-    async function reset(won) {
-      tw(M.flapPivot.rotation, 'x', 0, 300);
-      if (won) setTimeout(() => M.prizeSlot.remove(won), 300);
-      Promise.all([tw(st, 'x', HOME.x, 900), tw(st, 'z', HOME.z, 900), tw(st, 'open', 0.25, 300)]);
-      await camTo(side ? 'side' : 'player', 650);
-    }
-    // 操作
-    // 直接操作機台上的 3D 搖桿和按鈕（沒有另外的操作區）
+    if (!window.ClawModel || !webglOK()) return claw2d(student, back);
+    const sh = shell({ student, icon: '🧸', title: '夾娃娃機', bg: '#dfe8ff', back });
+    sh.root.classList.add('c3-full', 'cw');
     sh.info(''); sh.actions('');
-    sh.root.classList.add('c3-full');
-    const hintStick = document.createElement('div'); hintStick.className = 'c3-hint stick'; hintStick.innerHTML = '<b>⬅ ⬆ ➡</b>拖曳搖桿移動爪子';
-    const hintBtn = document.createElement('div'); hintBtn.className = 'c3-hint btn'; hintBtn.innerHTML = '<b>👇</b>按這裡夾！';
-    wrap.append(hintStick, hintBtn);
-    let usedStick = false, usedBtn = false;
-    const scr = (obj, local) => {
-      const p = new window.THREE.Vector3(...local); obj.localToWorld(p); p.project(M.camera);
-      return { x: (p.x + 1) / 2 * cv.clientWidth, y: (1 - p.y) / 2 * cv.clientHeight, ok: p.z < 1 };
+    sh.stage.innerHTML = '<iframe class="cw-frame" title="夾娃娃機"></iframe>';
+    const f = sh.stage.querySelector('iframe');
+    let ready = false, tries = 0, failRun = 0, dog = 0, loadT = 0, pend = null;
+    const post = (m) => { if (f.contentWindow) f.contentWindow.postMessage({ src: 'widget', ...m }, '*'); };
+    const plays = () => (student.clawDay === localDay() ? Number(student.clawPlays) || 0 : 0);
+    const kid = () => ({ name: student.name, pity: Number(student.clawPity) || 0, plays: plays(), tickets: student.zoneTickets || 0 });
+    // 玩到一半畫面沒有回應：20 秒後放開，不會卡住不能離開
+    const watch = (sec) => { clearTimeout(dog); if (sec) dog = setTimeout(() => { sh.setBusy(false); W.toast('夾娃娃機沒有回應，可以按 ✕ 離開再進來', false); }, sec * 1000); };
+    const why = () => {
+      const c = clawCfg();
+      if ((student.zoneTickets || 0) < 1) return '入場券用完了，回遊樂場用點數換';
+      if (c.daily && plays() >= c.daily) return `今天玩滿 ${c.daily} 次了，明天再來！`;
+      return '';
     };
-    const stickPos = () => scr(M.stick, [0, 0.14, 0]);
-    const stickBasePos = () => scr(M.stick, [0, 0, 0]);
-    const btnPos = () => scr(M.btn, [0, 0.02, 0]);
-    const reach = () => Math.max(45, cv.clientHeight * 0.085);
-    let jp = null, jStart = null;
-    const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-    const near = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) < d;
-    cv.addEventListener('pointerdown', (e) => {
-      const q = local(e);
-      if (near(q, stickPos(), reach() * 0.9) || near(q, stickBasePos(), reach() * 0.7)) {
+    const label = (d) => `${CLAW_SIZE[d.size]}${d.size === 'C' ? '' : ClawModel.PLUSH_NAMES[d.kind] || ''}`;
+    const on = {
+      ready() { ready = true; clearTimeout(loadT); post({ cmd: 'init', cfg: clawCfg(), kid: kid(), own: student.plush || {} }); post({ cmd: 'sound', on: !!(Sound.raw && Sound.raw()) }); f.focus(); },
+      play() {
         if (sh.busy) return;
-        jp = e.pointerId; jStart = stickBasePos(); cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
-        usedStick = true; Sound.tick();
-        moveStick(q); e.preventDefault(); return;
-      }
-      if (near(q, btnPos(), reach() * 0.85)) { e.preventDefault(); usedBtn = true; drop(); }
-    });
-    const moveStick = (q) => {
-      const R = reach();
-      let dx = (q.x - jStart.x) / R, dy = (q.y - jStart.y + R * 0.6) / R; // 抓的是球（在底座上方），所以往下補一點
-      const d = Math.hypot(dx, dy); if (d > 1) { dx /= d; dy /= d; }
-      v.x = Math.abs(dx) > 0.15 ? dx : 0;
-      v.z = Math.abs(dy) > 0.15 ? -dy : 0;
+        const no = why();
+        if (no) { post({ cmd: 'no', text: no, kid: kid() }); return; }
+        if (!spend(student, 1, '夾娃娃機')) { post({ cmd: 'no', text: '入場券不夠', kid: kid() }); return; }
+        student.clawPlays = plays() + 1; student.clawDay = localDay(); W.save();
+        tries++; pend = null; sh.setBusy(true); sh.sub(); post({ cmd: 'go', kid: kid() }); f.focus();
+        watch(clawCfg().aimSec ? clawCfg().aimSec + 20 : 0);
+      },
+      drop(d) {
+        const c = clawCfg(), z = d.size && c.size[d.size];
+        Research.decide(student, '夾娃娃機', d.size ? `夾${label(d)}` : '沒對準', { p: d.p || 0, prize: z ? Number(z.pts) || 0 : 0, cost: price(), round: tries, sunk: failRun, rule: CLAW_RULE, note: d.size ? (d.full ? '集氣滿了，必中' : `集氣 ${Number(student.clawPity) || 0}／${c.pity}`) : '爪子下面沒有娃娃' });
+        watch(25);
+      },
+      result(d) {
+        if (pend) return; pend = d;
+        const c = clawCfg(); student.clawPity = Math.max(0, Number(d.pity) || 0);
+        if (d.res === 'win') {
+          failRun = 0;
+          if (d.size === 'C') record(student, '夾娃娃機', 1, 0, { tries, capsule: String(d.reward || '神秘獎').slice(0, 80) }, { rule: CLAW_RULE, win: true, result: '贏' });
+          else {
+            const k = plushKey(d.kind, d.gold), pts = Math.max(0, Number(c.size[d.size].pts) || 0);
+            if (!student.plush || typeof student.plush !== 'object') student.plush = {};
+            const isNew = !student.plush[k]; student.plush[k] = (student.plush[k] || 0) + 1;
+            record(student, '夾娃娃機', 1, pts, { tries, plush: (d.gold ? '金' : '') + ClawModel.PLUSH_NAMES[d.kind], newPlush: isNew }, { rule: CLAW_RULE });
+          }
+        } else {
+          failRun++;
+          record(student, '夾娃娃機', 1, d.res === 'slip' ? Math.max(0, Number(c.slip) || 0) : 0, { tries, clawMiss: d.res === 'slip' ? '夾到又滑掉' : '沒對準' }, { rule: CLAW_RULE, win: false });
+        }
+        sh.sub(); post({ cmd: 'me', kid: kid() });
+      },
+      idle() { watch(0); sh.setBusy(false); post({ cmd: 'me', kid: kid() }); },
+      book() { if (!sh.busy) openBook(student, sh.root); },
+      'key:Escape'() { const bk = sh.root.querySelector('.bk-ov'); if (bk) bk.remove(); else if (!sh.busy) sh.close(); }
     };
-    cv.addEventListener('pointermove', (e) => {
-      const q = local(e);
-      if (jp === e.pointerId) { moveStick(q); return; }
-      if (sh.busy) { cv.style.cursor = ''; return; }
-      cv.style.cursor = near(q, stickPos(), reach() * 0.9) || near(q, stickBasePos(), reach() * 0.7) ? 'grab' : near(q, btnPos(), reach() * 0.85) ? 'pointer' : '';
-    });
-    const release = (e) => { if (jp !== e.pointerId) return; jp = null; v.x = 0; v.z = 0; cv.style.cursor = ''; };
-    cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
-    // 提示泡泡跟著 3D 搖桿和按鈕跑
-    const placeHints = () => {
-      const a = stickPos(), b = btnPos(), show = !sh.busy && view !== 'door';
-      hintStick.style.left = a.x + 'px'; hintStick.style.top = (a.y - reach() * 0.9) + 'px';
-      hintBtn.style.left = b.x + 'px'; hintBtn.style.top = (b.y - reach() * 0.9) + 'px';
-      hintStick.classList.toggle('on', show && !usedStick);
-      hintBtn.classList.toggle('on', show && usedStick && !usedBtn);
-    };
-    sh.cleanup.push(() => { hintStick.remove(); hintBtn.remove(); });
-    const viewBtn = wrap.querySelector('#c3View');
-    viewBtn.onclick = () => { if (sh.busy) return; side = !side; viewBtn.textContent = side ? '🎮 回正面' : '👀 看側邊'; camTo(side ? 'side' : 'player'); Sound.tick(); };
-    wrap.querySelector('#c3Book').onclick = () => openBook(student, sh.root);
-    const K = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'd', 'w', 's'];
-    sh.onKey = (e) => {
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (K.includes(k)) { keys[k] = e.type === 'keydown'; e.preventDefault(); return true; }
-      if (k === 'v' && e.type === 'keydown') { viewBtn.click(); return true; }
-      return false;
-    };
-    const ku = (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k in keys) keys[k] = false; };
+    const onMsg = (e) => { const d = e.data || {}; if (sh.closed || e.source !== f.contentWindow || d.src !== 'claw') return; if (Object.prototype.hasOwnProperty.call(on, d.ev)) on[d.ev](d); };
+    window.addEventListener('message', onMsg);
+    // 焦點不在機台上時，把按鍵轉過去
+    const fwd = (e, down) => post({ cmd: 'key', down, key: e.key, code: e.code });
+    sh.onKey = (e) => { if (/^Arrow/.test(e.key) || e.key === ' ' || e.key === 'Enter') { if (!e.repeat) fwd(e, true); e.preventDefault(); return true; } return false; };
+    const ku = (e) => { if (/^Arrow/.test(e.key)) fwd(e, false); };
     window.addEventListener('keyup', ku);
-    sh.onSpace = drop;
-    sh.cleanup.push(() => {
-      closed = true; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keyup', ku);
-      try { M.renderer.dispose(); M.renderer.forceContextLoss(); } catch (e) { /* 已經關了 */ }
-    });
-    requestAnimationFrame(() => { resize(); view = 'player'; cam = V.player(); raf = requestAnimationFrame(loop); });
+    // 載入太久（3D 開不起來）就改用平面版
+    loadT = setTimeout(() => { if (!ready && !sh.closed) { sh.close(true); claw2d(student, back); } }, 25000);
+    sh.cleanup.push(() => { clearTimeout(loadT); clearTimeout(dog); window.removeEventListener('message', onMsg); window.removeEventListener('keyup', ku); f.src = 'about:blank'; });
+    roomy(sh, 600).then(() => { if (!sh.closed) f.src = 'games/claw.html?embed'; });
+  }
+  // 平均拿回幾點：設定頁用來提醒老師（acc＝10 次對準幾次）
+  function clawReturn(c, z, acc) { const { pts, p } = c.size[z], q = 1 - p / 100, n = c.pity + 1, t = p > 0 ? (1 - Math.pow(q, n)) / (p / 100) : n; return acc * (Number(pts) + (t - 1) * c.slip) / t; }
+  function clawBest(c) {   // 每次都對準、每一步都挑最划算的娃娃
+    let V = Array(c.pity + 1).fill(0), g = 0;
+    for (let i = 0; i < 1500; i++) { const N = V.map((_, k) => Math.max(...['S', 'M', 'L'].map((z) => { const { pts, p } = c.size[z], w = k >= c.pity ? 1 : p / 100; return w * (Number(pts) + V[0]) + (1 - w) * (c.slip + V[Math.min(k + 1, c.pity)]); }))); g = N[0] - V[0]; V = N.map((v, j) => 0.5 * (v - N[0]) + 0.5 * (V[j] - V[0])); }
+    return g;
   }
 
   // 沒有 3D（WebGL）時用的平面版
@@ -806,7 +618,7 @@ window.Arcade = (() => {
       tries++;
       const ai = aligned();
       const gp = Math.max(0, Math.min(100, grip0()));
-      Research.decide(student, '夾娃娃機', '夾', { p: ai >= 0 ? gp : 0, prize: Math.max(1, Number(A().clawPrize) || 30), cost: price(), round: tries, sunk: failRun, note: ai >= 0 ? '爪子有對準娃娃' : '爪子沒對準' });
+      Research.decide(student, '夾娃娃機', '夾', { p: ai >= 0 ? gp : 0, prize: clawPrize0(), cost: price(), round: tries, sunk: failRun, note: ai >= 0 ? '爪子有對準娃娃' : '爪子沒對準' });
       sh.setBusy(true); sh.sub(); sh.hideResult(); FX.clear(sh.root);
       v.x = v.z = 0;
       out.classList.remove('has'); out.innerHTML = '<span>出口</span>';
@@ -841,7 +653,7 @@ window.Arcade = (() => {
         await Promise.all([tween(c.fall, 'y', 0, 500, 'in'), tween(c.fall, 'a', 0.2, 500)]);
         c.fall = null;
         out.innerHTML = `<b>${p0.e}</b>`; out.classList.add('has');
-        prize = Math.max(1, Number(A().clawPrize) || 30);
+        prize = clawPrize0();
         prizes.push(newPrize());
         FX.win(sh.root, 'big', sh.root.querySelector('.fx-behind'));
         await tween(c, 'open', 0.3, 200);
@@ -1376,7 +1188,7 @@ window.Arcade = (() => {
     open: (game, s, back) => GAMES[game](s, back), onKey, isOpen: () => !!cur,
     close: () => { if (cur) cur.close(true); },
     register: (id, fn) => { GAMES[id] = fn; },
-    kit: { shell, record, spend, price, esc, sleep, ticketWorth, A, webglOK: () => webglOK(), isCur: (sh) => cur === sh },
-    savingsHTML, saveTicket, claimSaving, plinkoPrizes, plinkoEV, openBook
+    kit: { shell, roomy, record, spend, price, esc, sleep, ticketWorth, A, webglOK: () => webglOK(), isCur: (sh) => cur === sh },
+    clawReturn, clawBest, savingsHTML, saveTicket, claimSaving, plinkoPrizes, plinkoEV, openBook
   };
 })();

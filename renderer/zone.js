@@ -9,13 +9,13 @@ window.Zone = (() => {
     { id: 'slot', ic: '🎰', name: '吃角子老虎機', kind: 'luck', desc: '押 1～3 張，押越大獎越大、越難中' },
     { id: 'scratch', ic: '🎫', name: '刮刮樂', kind: 'luck', desc: '刮出 3 個一樣就中獎' },
     { id: 'plinko', ic: '🚀', name: '彈珠台', kind: 'luck', desc: '太空彈珠台！發射珠子，看會掉進哪一格' },
-    { id: 'claw', ic: '🧸', name: '夾娃娃機', kind: 'luck', desc: '自己移動爪子夾娃娃' },
+    { id: 'claw', ic: '🧸', name: '夾娃娃機', kind: 'luck', desc: '5 秒對準娃娃！掉 8 次後必中' },
     { id: 'hilo', ic: '🃏', name: '猜大小', kind: 'luck', desc: '猜對獎金翻倍，見好就收' },
     { id: 'race', ic: '🏁', name: '小動物賽跑', kind: 'luck', desc: '全班一起押，冷門獎比較大' },
     { id: 'mole', ic: '🔨', name: '打地鼠', kind: 'skill', desc: '20 秒，越來越快，最後 10 秒超快！' },
     { id: 'memory', ic: '🧠', name: '翻牌記憶配對', kind: 'skill', desc: '翻錯越少，分數越多' },
     { id: 'stack', ic: '🏗️', name: '疊疊樂', kind: 'skill', desc: '看準時機蓋高樓！公寓、城堡、商店街任你選' },
-    { id: 'kart', ic: '🏎️', name: '虎尾大賽車', kind: 'skill', desc: '2～4 人大屏對戰！每人 2 張，前三名分獎池' }
+    { id: 'kart', ic: '🏎️', name: '虎尾大賽車', kind: 'skill', desc: '2～4 人大屏對戰！每人 2 張，完賽都有獎金' }
   ];
 
   function open(student, returning) {

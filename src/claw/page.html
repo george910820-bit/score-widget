@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>夾娃娃機試玩</title><meta name="claude:search" content="3D 夾娃娃機小遊戲。學生投 10 點，用方向鍵或螢幕按鈕移動爪子，對準娃娃再抓。有小、中、大娃娃和神秘扭蛋，抓到掉落會累積集氣條，集滿必中。附老師設定可調點數與機率。Claw machine, crane game, UFO catcher.">
+<style>
+/* 夾娃娃機：台灣街邊機台（獨立試玩頁） */
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;font-family:"Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif;color:#33222b;user-select:none;-webkit-user-select:none;touch-action:manipulation;background:linear-gradient(#a9c3ff,#e9effd 70%,#c3d1f3)}
+button{font:inherit;cursor:pointer;color:inherit}button:disabled{cursor:default}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#load{position:fixed;inset:0;display:grid;place-items:center;text-align:center;font-size:22px;font-weight:900;z-index:20}
+.card{background:#fff;border:3px solid #33222b;border-radius:16px}
+#kids{position:fixed;left:14px;top:14px;display:flex;gap:8px;z-index:5}
+#kids button{background:#fff;border:3px solid #33222b;border-radius:14px;padding:6px 14px;text-align:left;line-height:1.3;opacity:.8}#kids button.on{background:#ffd02e;opacity:1}#kids b{display:block;font-size:17px}#kids span{font-size:15px;font-weight:bold}
+#pity{position:fixed;left:14px;top:88px;z-index:5;background:#fff;border:3px solid #33222b;border-radius:14px;padding:8px 12px;font-weight:900;font-size:16px}
+#pityB{display:flex;flex-wrap:wrap;max-width:min(300px,60vw);gap:4px;margin-top:6px}#pityB i{width:22px;height:14px;border-radius:5px;border:2px solid #33222b;background:#eef1f8}#pityB i.on{background:#ff7a2e}
+#pity.full{background:#ff4fa3;color:#fff;animation:glow .7s infinite alternate}#pity.pop{animation:pop .5s}@keyframes glow{to{box-shadow:0 0 22px #ff4fa3}}@keyframes pop{40%{transform:scale(1.14)}}
+#prize{position:fixed;right:14px;top:14px;z-index:5;display:grid;gap:5px;width:136px}#prize div{display:flex;justify-content:space-between;align-items:center;border:3px solid #33222b;border-radius:12px;padding:3px 11px;font-weight:900;font-size:16px;background:#fff}#prize b{font-size:19px}#prize .L{background:#ffb0c8}#prize .M{background:#ffe08a}#prize .S{background:#bfe3ff}#prize .C{background:#e2d4ff}
+#pad{position:fixed;left:26px;bottom:26px;z-index:6;display:grid;grid-template-columns:repeat(3,66px);grid-template-rows:repeat(3,66px);transition:opacity .2s}#pad.off{opacity:.35;pointer-events:none}
+#pad button{border:3px solid #33222b;border-radius:16px;background:#fff;font-size:28px;font-weight:900;box-shadow:0 5px 0 #33222b;touch-action:none}#pad button.dn{transform:translateY(4px);box-shadow:0 1px 0 #33222b;background:#ffd02e}
+#act{position:fixed;right:26px;bottom:26px;z-index:6;width:230px}#time{height:18px;border:3px solid #33222b;border-radius:99px;background:#fff;overflow:hidden;margin-bottom:12px}#timeIn{height:100%;background:#ff3b3b}
+#go{width:100%;border:3px solid #33222b;border-radius:22px;background:#ffd02e;font-size:30px;font-weight:900;padding:14px 8px;box-shadow:0 7px 0 #33222b;line-height:1.2}#go small{display:block;font-size:14px;font-weight:bold}#go:active{transform:translateY(5px);box-shadow:0 2px 0 #33222b}#go.grab{background:#2fc765;color:#fff;font-size:42px}#go:disabled{background:#dfe4ee}
+#msg{position:fixed;left:50%;top:18px;transform:translate(-50%,-90px);transition:transform .25s;z-index:8;border:3px solid #33222b;border-radius:99px;padding:10px 26px;font-size:24px;font-weight:900;white-space:nowrap;background:#fff}#msg.on{transform:translate(-50%,0)}#msg.bad{background:#ffd9d9}#msg.mid{background:#ffe08a}
+#win{position:fixed;left:50%;top:27%;z-index:7;transform:translate(-50%,-50%) scale(0);text-align:center;pointer-events:none;font-weight:900}#win.on{transform:translate(-50%,-50%) scale(1);transition:transform .35s cubic-bezier(.2,1.7,.4,1)}#winN{font-size:max(80px,20vmin);line-height:1;color:#ffd02e;-webkit-text-stroke:3px #33222b;text-shadow:0 8px 0 #33222b}#winN.long{font-size:max(44px,10vmin)}#winN.xlong{font-size:max(24px,5.5vmin);width:80vw;-webkit-text-stroke:1px #33222b;text-shadow:0 3px 0 #33222b}#winS{display:inline-block;margin-top:14px;background:#fff;border:3px solid #33222b;border-radius:99px;padding:6px 22px;font-size:max(18px,3.4vmin)}
+#tools{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;display:flex;gap:8px}#tools button{border:2px solid #33222b;background:#ffffffd9;border-radius:99px;padding:8px 14px;font-weight:bold;font-size:14px;white-space:nowrap}
+#set{position:fixed;inset:0;z-index:15;background:rgba(30,20,40,.55);display:none;place-items:center;padding:12px}#set.on{display:grid}#set .card{width:min(640px,100%);max-height:100%;overflow:auto;padding:18px 20px;user-select:text}#set h2{margin:0 0 10px;font-size:22px}
+#fs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 18px}#fs label{display:flex;justify-content:space-between;align-items:center;font-weight:bold;font-size:15px}#set input,#set select{width:88px;font:inherit;padding:6px;border:2px solid #33222b;border-radius:8px}#set textarea{width:100%;font:inherit;border:2px solid #33222b;border-radius:8px;padding:8px}
+#calc{background:#e2f7e8;border:2px solid #1c8a48;border-radius:12px;padding:10px 14px;margin:12px 0;line-height:1.7;font-size:15px}#calc.bad{background:#ffe0e0;border-color:#d22}#set .row{position:sticky;bottom:-18px;background:#fff;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin:2px -20px -18px;padding:10px 20px 18px}#set .row button{border:2px solid #33222b;border-radius:12px;background:#fff;padding:9px 16px;font-weight:900}#set #setX{background:#ffd02e}
+@media (max-width:760px){#kids button{padding:4px 9px}#kids b{font-size:15px}#kids span{font-size:13px}#pity{top:74px;font-size:13px;padding:6px 9px}#pityB i{width:15px;height:11px}#prize{top:74px;width:104px;gap:3px}#prize div{font-size:13px;padding:1px 8px}#prize b{font-size:15px}#pad{left:12px;bottom:62px;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(3,54px)}#act{right:12px;bottom:66px;width:calc(100vw - 198px);max-width:220px}#go{font-size:23px}#go small{font-size:12px}#go.grab{font-size:34px}#msg{font-size:16px;padding:8px 16px;top:12px}#tools button{padding:6px 10px;font-size:12px}}
+@media (max-height:560px) and (min-width:761px){#pad{grid-template-columns:repeat(3,50px);grid-template-rows:repeat(3,50px)}#prize div{padding:0 10px}#go{font-size:24px;padding:8px}#go.grab{font-size:32px}}
+@media (min-width:761px) and (min-height:561px){#tools{left:auto;right:14px;bottom:auto;top:240px;transform:none;flex-direction:column;width:136px}#tools button{padding:7px 0}}
+#kids,#pity,#prize,#pad,#act,#tools,#msg,#set{zoom:var(--z,1)}
+@media (max-width:560px){#prize{top:134px;left:14px;right:14px;width:auto;grid-template-columns:repeat(5,1fr);gap:5px}#prize div{display:block;text-align:center;font-size:12px;padding:2px 0}#prize b{display:block;font-size:16px;line-height:1.1}#pad{bottom:58px}}
+#book{display:none}.embed #book{display:block}.embed #kids,.embed #gear{display:none}.embed #pity{top:14px}
+</style></head><body>
+<canvas id="c"></canvas><div id="load">3D 模型載入中……</div>
+<div id="kids"></div><div id="pity"><div id="pityT"></div><div id="pityB"></div></div><div id="prize"></div><div id="msg"></div>
+<div id="win"><div id="winN"></div><div id="winS"></div></div>
+<div id="pad"><span></span><button data-d="0,-1" aria-label="往後">▲</button><span></span><button data-d="-1,0" aria-label="往左">◀</button><span></span><button data-d="1,0" aria-label="往右">▶</button><span></span><button data-d="0,1" aria-label="往前">▼</button><span></span></div>
+<div id="act"><div id="time"><div id="timeIn"></div></div><button id="go"></button></div>
+<div id="tools"><button id="mus">🎵 音樂：開</button><button id="sfx">🔊 音效：開</button><button id="book">📒 收藏冊</button><button id="gear">⚙️ 老師設定</button></div>
+<div id="set"><div class="card"><h2>⚙️ 老師設定</h2><div id="fs"></div><div id="calc"></div><b>扭蛋獎品（一行一個，12 個字以內最清楚）</b><textarea id="caps" rows="4"></textarea><div class="row"><button id="setR">重設學生點數</button><button id="setD">恢復建議值</button><button id="setX">完成</button></div></div></div>
+<script>/*DATA*/</script><script>/*GA*/</script><script>/*APP*/</script>
+</body></html>

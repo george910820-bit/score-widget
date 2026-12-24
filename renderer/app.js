@@ -75,6 +75,10 @@
       { sym: '🍢', prize: 10, chance: 25 }
     ];
   }
+  // 夾娃娃機（一局 1 張入場券）：點數、夾牢機率 %、掉幾次必中、每人每天幾次
+  function defaultClaw() {
+    return { size: { S: { pts: 10, p: 80 }, M: { pts: 15, p: 50 }, L: { pts: 50, p: 8 }, C: { pts: 0, p: 50 } }, slip: 1, pity: 8, aimSec: 5, tol: 1, shake: 1, daily: 5, capsule: ['免寫一題', '選一首歌', '坐老師的椅子', '當小隊長'] };
+  }
   function defaultSettings() {
     return {
       step: 1, sort: 'list', noNegative: true, opacity: 100, zoom: 100,
@@ -83,7 +87,7 @@
       slot: { on: true, bets: defaultBets(), nearMiss: true },
       zone: { on: true, price: 10, scratch: defaultScratch() },
       monopoly: { perRoll: 5, startCoins: 100, salary: 50, autoOpen: false },
-      arcade: { kartAssist: true, clawGrip: 30, clawPrize: 30, clawGoldGrip: 15, clawGoldPrize: 100, plinko: '80,30,12,5,2,5,12,30,80', molePer: 2, stackPer: 2, stackTheme: 'apt', stackLv: 1, saveDays: 7 }
+      arcade: { kartAssist: true, claw: defaultClaw(), plinko: '80,30,12,5,2,5,12,30,80', molePer: 2, stackPer: 2, stackTheme: 'apt', stackLv: 1, saveDays: 7 }
     };
   }
   function defaultData() {
@@ -112,6 +116,8 @@
     const ds = defaultSettings();
     const s = d.settings || {};
     out.settings = { ...ds, ...s, sound: { ...ds.sound, ...(s.sound || {}) }, lottery: { ...ds.lottery, ...(s.lottery || {}) }, slot: { ...ds.slot, ...(s.slot || {}) }, zone: { ...ds.zone, ...(s.zone || {}) }, monopoly: { ...ds.monopoly, ...(s.monopoly || {}) }, arcade: { ...ds.arcade, ...(s.arcade || {}) } };
+    { const dc = defaultClaw(), c = out.settings.arcade.claw && typeof out.settings.arcade.claw === 'object' ? out.settings.arcade.claw : {}, sz = c.size || {};
+      out.settings.arcade.claw = { ...dc, ...c, size: Object.fromEntries(Object.keys(dc.size).map((k) => [k, { ...dc.size[k], ...(sz[k] || {}) }])), capsule: Array.isArray(c.capsule) ? c.capsule : dc.capsule }; }
     // 第四版：拉霸改用入場券押注，舊的押注（用點數）換成新的預設
     if (!s.zone) out.settings.slot.bets = defaultBets();
     if (!Array.isArray(out.settings.zone.scratch) || !out.settings.zone.scratch.length) out.settings.zone.scratch = defaultScratch();
@@ -165,6 +171,9 @@
     return out;
   }
 
+  // 夾娃娃機設定欄位：[輸入框, 設定位置, 最小, 最大]
+  const CLAW_IN = [['inClawSpts', ['size', 'S', 'pts'], 0, 999], ['inClawSp', ['size', 'S', 'p'], 0, 100], ['inClawMpts', ['size', 'M', 'pts'], 0, 999], ['inClawMp', ['size', 'M', 'p'], 0, 100],
+    ['inClawLpts', ['size', 'L', 'pts'], 0, 999], ['inClawLp', ['size', 'L', 'p'], 0, 100], ['inClawCp', ['size', 'C', 'p'], 0, 100], ['inClawPity', ['pity'], 1, 20], ['inClawSlip', ['slip'], 0, 20], ['inClawAim', ['aimSec'], 0, 60], ['inClawDaily', ['daily'], 0, 50]];
   let data = defaultData();
   let dataUrl = '';
   let pinned = true;
@@ -534,7 +543,7 @@
     else if (h.type === 'slot') what = h.keep ? '拉霸：選擇不拉' : `拉霸${esc(h.item)}（🎟${h.tickets || h.cost}）：${h.win ? `中了 +${h.prize}` : '沒中'}`;
     else if (h.type === 'scratch') what = `刮刮樂：${h.win ? `${esc(h.item)} 中了 +${h.prize}` : '沒中'}`;
     else if (h.type === 'zone-ticket') what = `換入場券 ${h.delta}`;
-    else if (h.type === 'arcade') what = h.saved ? `🐷 ${esc(h.item)}` : `${esc(h.item)}（🎟${h.tickets}）：${h.prize > 0 ? `+${h.prize}` : '沒得分'}`;
+    else if (h.type === 'arcade') what = h.saved ? `🐷 ${esc(h.item)}` : `${esc(h.item)}（🎟${h.tickets}）：${h.capsule ? `🎁 ${esc(h.capsule)}` : h.prize > 0 ? `+${h.prize}` : '沒得分'}`;
     else if (h.type === 'mp') what = `🏙️ ${esc(h.item)}`;
     else if (h.type === 'ticket') what = esc(h.item || '獲得抽獎券');
     else if (h.studentId === null) what = esc(h.name);
@@ -715,12 +724,13 @@
     $('inNearMiss').checked = sl.nearMiss !== false;
     $('inMpPer').value = data.settings.monopoly.perRoll;
     const ar = data.settings.arcade;
-    $('inClawGrip').value = ar.clawGrip; $('inClawPrize').value = ar.clawPrize;
-    $('inClawGoldGrip').value = ar.clawGoldGrip; $('inClawGoldPrize').value = ar.clawGoldPrize;
+    CLAW_IN.forEach(([id, path]) => { $(id).value = path.reduce((o, k) => o[k], ar.claw); });
+    $('inClawTol').value = String(ar.claw.tol); $('inClawShake').checked = !!ar.claw.shake; $('inClawCaps').value = ar.claw.capsule.join('\n');
     $('inPlinko').value = Arcade.plinkoPrizes().join(', ');
     $('inKartAssist').checked = ar.kartAssist !== false;
     $('inMolePer').value = ar.molePer; $('inStackPer').value = ar.stackPer ?? 2; $('inSaveDays').value = ar.saveDays;
-    $('clawEv').textContent = `對準一般娃娃夾一次平均 ${(ar.clawGrip / 100 * ar.clawPrize - pr).toFixed(1).replace('.0', '')} 點；對準金色娃娃平均 ${(ar.clawGoldGrip / 100 * ar.clawGoldPrize - pr).toFixed(1).replace('.0', '')} 點（已扣入場券 ${pr} 點；沒對準就夾不到）`;
+    { const c = ar.claw, best = Arcade.clawBest(c), f1 = (v) => v.toFixed(1), bad = best > pr;
+      $('clawEv').innerHTML = `一局 1 張（${pr} 點），10 次對準 8 次的話，平均拿回：迷你 ${f1(Arcade.clawReturn(c, 'S', 0.8))}、中 ${f1(Arcade.clawReturn(c, 'M', 0.8))}、金色大 ${f1(Arcade.clawReturn(c, 'L', 0.8))} 點。<br>最厲害的玩法平均 ${f1(best)} 點 ${bad ? '<b style="color:#d32f2f">⚠️ 超過成本，學生可以一直賺點數</b>' : '✅ 不會穩賺'}`; }
     $('plinkoEv').textContent = `丟一顆平均 ${(Arcade.plinkoEV() - pr).toFixed(1).replace('.0', '')} 點（已扣入場券 ${pr} 點）。中間的格子最常掉進去。`;
     $('inMpStart').value = data.settings.monopoly.startCoins;
     $('inMpSalary').value = data.settings.monopoly.salary;
@@ -1130,10 +1140,10 @@
   $('inNearMiss').onchange = (e) => { data.settings.slot.nearMiss = e.target.checked; save(); };
   const AR = () => data.settings.arcade;
   const clampIn = (v, lo, hi, d) => { const n = Number(v); return Math.max(lo, Math.min(hi, Math.round(v === '' || !Number.isFinite(n) ? d : n))); };
-  $('inClawGrip').onchange = (e) => { AR().clawGrip = clampIn(e.target.value, 0, 100, 30); save(); renderSlotSettings(); };
-  $('inClawGoldGrip').onchange = (e) => { AR().clawGoldGrip = clampIn(e.target.value, 0, 100, 15); save(); renderSlotSettings(); };
-  $('inClawGoldPrize').onchange = (e) => { AR().clawGoldPrize = clampIn(e.target.value, 1, 999, 100); save(); renderSlotSettings(); };
-  $('inClawPrize').onchange = (e) => { AR().clawPrize = clampIn(e.target.value, 1, 999, 30); save(); renderSlotSettings(); };
+  CLAW_IN.forEach(([id, path, lo, hi]) => { $(id).onchange = (e) => { const p = path.slice(), k = p.pop(), o = p.reduce((q, x) => q[x], AR().claw); o[k] = clampIn(e.target.value, lo, hi, o[k]); save(); renderSlotSettings(); }; });
+  $('inClawTol').onchange = (e) => { AR().claw.tol = Number(e.target.value) || 1; save(); };
+  $('inClawShake').onchange = (e) => { AR().claw.shake = e.target.checked ? 1 : 0; save(); };
+  $('inClawCaps').onchange = (e) => { AR().claw.capsule = e.target.value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 30); save(); renderSlotSettings(); };
   $('inPlinko').onchange = (e) => {
     const arr = e.target.value.split(/[,，\s]+/).filter(Boolean);
     if (arr.length !== 9) toast('彈珠台要填 9 個數字（左到右）', false);
