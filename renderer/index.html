@@ -31,7 +31,6 @@
       <button class="mini-link" id="btnZone" title="遊樂場開關"></button>
       <button class="mini-link" id="btnCountdown" title="搶答倒數（賽車燈／321）"></button>
       <button class="mini-link" id="btnClassDraw" title="全班一起抽獎，抽到的分數每個人都加"></button>
-      <button class="mini-link" id="btnMono" title="打開虎尾大富翁"></button>
       <span class="grow"></span>
       <span id="summary"></span>
     </footer>
@@ -45,7 +44,6 @@
       <button class="d-btn hidden" id="dBell" title="下課：把這堂課的分數存進分數庫"><span class="em">🔔</span></button>
       <button class="d-btn" id="dCountdown" title="搶答倒數（賽車燈／321）"></button>
       <button class="d-btn" id="dClassDraw" title="全班加分：全班一起抽獎"></button>
-      <button class="d-btn" id="dMono" title="打開虎尾大富翁"></button>
       <button class="d-btn" id="dZone" title="遊樂場開關"></button>
       <button class="d-btn" id="dSound" title="音效開關"></button>
       <button class="d-btn" id="dUndo" title="復原上一步（Ctrl+Z）"></button>
@@ -96,7 +94,7 @@
       <button data-tab="score">加減分</button>
       <button data-tab="lottery">抽獎機</button>
       <button data-tab="reward">獎勵</button>
-      <button data-tab="slot">遊樂場／大富翁</button>
+      <button data-tab="slot">遊樂場</button>
       <button data-tab="sound">音效</button>
       <button data-tab="look">外觀</button>
       <button data-tab="stats">紀錄</button>
@@ -256,22 +254,9 @@
           </label>
           <p class="muted">🃏 猜大小（最多 5 關，猜對翻倍）、🏁 小動物賽跑（兔子 35%×2 … 烏龜 8%×10）、🧠 翻牌記憶配對（越少翻錯分越多）照固定規則。</p>
           <div class="btn-row"><button id="btnRaceReset">重設賽跑冠軍排行榜</button></div>
-          <label class="check"><input id="inKartAssist" type="checkbox"> 🏎️ 虎尾大賽車：方向輔助（車子會自己輕輕往賽道中間修，比較好開）</label>
-        </div>
-        <div class="card">
-          <h3>🏙️ 虎尾大富翁（雛形）</h3>
-          <label class="field inline">好行為每幾分換 1 次擲骰
-            <input id="inMpPer" type="number" min="1" max="50" step="1" class="num-in">
-          </label>
-          <label class="field inline">一開始每人有幾個金幣
-            <input id="inMpStart" type="number" min="0" max="999" step="10" class="num-in">
-          </label>
-          <label class="field inline">經過起點的薪水
-            <input id="inMpSalary" type="number" min="0" max="999" step="10" class="num-in">
-          </label>
-          <label class="check"><input id="inMpAuto" type="checkbox"> 視窗最大化時直接打開大富翁</label>
-          <p class="muted">金幣 💰 是大富翁裡的錢，跟加分的點數 ⭐ 分開，遊戲輸贏不會影響行為紀錄。</p>
-          <div class="btn-row"><button id="btnMpReset" class="warn">開始新的一局</button></div>
+          <b>🏎️ 虎尾大賽車</b>
+          <label class="check"><input id="inLoot" type="checkbox"> 開放開箱（一箱 10 點，每人每天最多 3 箱，每週送 1 箱）</label>
+          <p class="muted">關掉後，還是可以在車庫用點數直接買車。圈數、道具、加油這些在賽車畫面的「老師設定」。</p>
         </div>
         <div class="card">
           <h3>🎰 吃角子老虎機的押注</h3>
@@ -379,7 +364,7 @@
         </div>
       </div>
 
-      <p class="version">學生加分小工具 v7.15.0</p>
+      <p class="version">學生加分小工具 v7.16.0</p>
     </div>
   </section>
 
@@ -408,13 +393,13 @@
 <script src="research.js"></script>
 <script src="vendor/three.js"></script>
 <script src="claw3d.js"></script>
-<script src="race3d.js"></script>
+<script src="race/loot.js"></script>
 <script src="arcade.js"></script>
+<script src="garage.js"></script>
 <script src="kart.js"></script>
 <script src="stackgame.js"></script>
 <script src="stack.js"></script>
 <script src="zone.js"></script>
-<script src="monopoly.js"></script>
 <script src="countdown.js"></script>
 <script src="lesson.js"></script>
 <script src="app.js"></script>

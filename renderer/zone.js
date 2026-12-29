@@ -15,7 +15,7 @@ window.Zone = (() => {
     { id: 'mole', ic: '🔨', name: '打地鼠', kind: 'skill', desc: '20 秒，越來越快，最後 10 秒超快！' },
     { id: 'memory', ic: '🧠', name: '翻牌記憶配對', kind: 'skill', desc: '翻錯越少，分數越多' },
     { id: 'stack', ic: '🏗️', name: '疊疊樂', kind: 'skill', desc: '看準時機蓋高樓！公寓、城堡、商店街任你選' },
-    { id: 'kart', ic: '🏎️', name: '虎尾大賽車', kind: 'skill', desc: '2～4 人大屏對戰！每人 2 張，完賽都有獎金' }
+    { id: 'kart', ic: '🏎️', name: '虎尾大賽車', kind: 'mix', desc: '甩尾、吃箭頭、丟道具！2～4 人比賽每人 2 張' }
   ];
 
   function open(student, returning) {
@@ -49,12 +49,13 @@ window.Zone = (() => {
           <div class="z-buy">
             <button id="zBuy" class="${canBuy ? 'primary' : 'off'}">用 ${p} 點換 1 張</button>
             <button id="zBook" class="z-book">📒 收藏冊 <b>${Object.keys(s.plush || {}).length}</b></button>
+            <button id="zGarage" class="z-book">🏎️ 車庫${Garage.gift(s) ? ' <b>送 1 箱</b>' : ''}</button>
             <div class="z-hint">${canBuy ? `換了以後剩 ${W.bankWord()}${s.score - p} 點` : `點數不夠（要 ${p} 點）`}${rp && !rp.can ? `<br>不換的話：${esc(rp.text)}` : ''}</div>
           </div>
         </div>
         <div class="z-games">
           ${GAME_LIST.map((g) => `<button class="z-game${t >= 1 ? '' : ' off'}" data-game="${g.id}">
-            <div class="zg-ic">${g.ic}</div><div class="zg-name">${g.name}</div><div class="zg-tag ${g.kind}">${g.kind === 'luck' ? '機率' : '技巧'}</div><div class="zg-desc">${g.desc}</div>
+            <div class="zg-ic">${g.ic}</div><div class="zg-name">${g.name}</div><div class="zg-tag ${g.kind}">${{ luck: '機率', skill: '技巧', mix: '技巧＋運氣' }[g.kind]}</div><div class="zg-desc">${g.desc}</div>
           </button>`).join('')}
         </div>
         ${Arcade.savingsHTML(s)}
@@ -67,6 +68,8 @@ window.Zone = (() => {
     if (buy) buy.onclick = buyTicket;
     const bk = cur.root.querySelector('#zBook');
     if (bk) bk.onclick = () => Arcade.openBook(cur.student, cur.root);
+    const gr = cur.root.querySelector('#zGarage');
+    if (gr) gr.onclick = () => { const st = cur.student; close(true); Arcade.open('garage', st, (x) => { if (Z().on) open(x, true); else Research.leave(x); }); };
     cur.root.querySelectorAll('[data-game]').forEach((b) => b.onclick = () => play(b.dataset.game));
     const sv = cur.root.querySelector('#svSave');
     if (sv) sv.onclick = () => { if (Arcade.saveTicket(cur.student)) { render(); W.renderAll(); } };

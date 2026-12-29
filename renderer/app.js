@@ -88,8 +88,7 @@
       lottery: { skin: 'gacha', baseOne: true, replace: false, pityOn: true, pityN: 4, ticketMode: 'free', ticketEvery: 5, machinePool: {} },
       slot: { on: true, bets: defaultBets(), nearMiss: true },
       zone: { on: true, price: 10, scratch: defaultScratch() },
-      monopoly: { perRoll: 5, startCoins: 100, salary: 50, autoOpen: false },
-      arcade: { kartAssist: true, claw: defaultClaw(), plinko: '80,30,12,5,2,5,12,30,80', molePer: 2, stackPer: 2, stackTheme: 'apt', stackLv: 1, saveDays: 7 }
+      arcade: { loot: true, claw: defaultClaw(), plinko: '80,30,12,5,2,5,12,30,80', molePer: 2, stackPer: 2, stackTheme: 'apt', stackLv: 1, saveDays: 7 }
     };
   }
   function defaultData() {
@@ -117,7 +116,7 @@
     const out = { ...base, ...d };
     const ds = defaultSettings();
     const s = d.settings || {};
-    out.settings = { ...ds, ...s, sound: { ...ds.sound, ...(s.sound || {}) }, lottery: { ...ds.lottery, ...(s.lottery || {}) }, slot: { ...ds.slot, ...(s.slot || {}) }, zone: { ...ds.zone, ...(s.zone || {}) }, monopoly: { ...ds.monopoly, ...(s.monopoly || {}) }, arcade: { ...ds.arcade, ...(s.arcade || {}) } };
+    out.settings = { ...ds, ...s, sound: { ...ds.sound, ...(s.sound || {}) }, lottery: { ...ds.lottery, ...(s.lottery || {}) }, slot: { ...ds.slot, ...(s.slot || {}) }, zone: { ...ds.zone, ...(s.zone || {}) }, arcade: { ...ds.arcade, ...(s.arcade || {}) } };
     { const dc = defaultClaw(), c = out.settings.arcade.claw && typeof out.settings.arcade.claw === 'object' ? out.settings.arcade.claw : {}, sz = c.size || {};
       out.settings.arcade.claw = { ...dc, ...c, size: Object.fromEntries(Object.keys(dc.size).map((k) => [k, { ...dc.size[k], ...(sz[k] || {}) }])), capsule: Array.isArray(c.capsule) ? c.capsule : dc.capsule }; }
     // 第四版：拉霸改用入場券押注，舊的押注（用點數）換成新的預設
@@ -227,7 +226,7 @@
 
   // ---------- 加減分 ----------
   // 抽獎、遊樂場這些畫面會握著學生資料，開著時不能復原，也先不要自動存入
-  const gameOpen = () => Lottery.isOpen() || Slot.isOpen() || Scratch.isOpen() || Zone.isOpen() || Monopoly.isOpen() || Arcade.isOpen();
+  const gameOpen = () => Lottery.isOpen() || Slot.isOpen() || Scratch.isOpen() || Zone.isOpen() || Arcade.isOpen();
   const blocked = () => gameOpen() || ['settings', 'sheet', 'modal'].some((id) => !$(id).classList.contains('hidden'));
 
   // 唯一加減分的地方：有開「這堂課」就先算這堂課，不夠扣才扣分數庫
@@ -263,8 +262,6 @@
       while (s.ticketProgress >= every) { s.ticketProgress -= every; s.tickets++; gotTicket++; }
       if (gotTicket) data.history.push({ t: new Date().toISOString(), type: 'ticket', classId: c.id, studentId: s.id, name: s.name, delta: 0, score: next, item: `獲得抽獎券 ${gotTicket} 張` });
     }
-    // 大富翁：好行為每累積幾分，得到 1 次擲骰機會
-    const gotRoll = Monopoly.onPoints(s, delta);
     save();
     renderScores();
     flash(studentId, sign, delta, g.bank);
@@ -272,9 +269,6 @@
     if (gotTicket) {
       setTimeout(() => Sound.ticket(), 250);
       toast(`${s.name} 拿到 ${gotTicket} 張抽獎券 🎟`, true);
-    } else if (gotRoll) {
-      setTimeout(() => Sound.ticket(), 250);
-      toast(`${s.name} 得到 1 次大富翁擲骰機會 🎲`, true);
     } else {
       toast(`${s.name} ${delta > 0 ? '+' : ''}${delta}${bankText(g.bank)}　⭐ ${g.now}`, true);
     }
@@ -507,7 +501,6 @@
     document.body.classList.toggle('is-display', display);
     if (display) requestAnimationFrame(renderGrid);
     else renderList();
-    if (display && data.settings.monopoly.autoOpen && !Monopoly.isOpen()) setTimeout(() => Monopoly.open(), 250);
   }
   let gridTimer = null;
   window.addEventListener('resize', () => {
@@ -612,7 +605,8 @@
     else if (h.type === 'scratch') what = `刮刮樂：${h.win ? `${esc(h.item)} 中了 +${h.prize}` : '沒中'}`;
     else if (h.type === 'zone-ticket') what = `換入場券 ${h.delta}`;
     else if (h.type === 'arcade') what = h.saved ? `🐷 ${esc(h.item)}` : `${esc(h.item)}（🎟${h.tickets}）：${h.capsule ? `🎁 ${esc(h.capsule)}` : h.prize > 0 ? `+${h.prize}` : '沒得分'}`;
-    else if (h.type === 'mp') what = `🏙️ ${esc(h.item)}`;
+    else if (h.type === 'mp') what = `🏙️ ${esc(h.item)}`; // 大富翁已經拿掉，舊紀錄還看得到
+    else if (h.type === 'loot') what = `🏎️ ${esc(h.item)}${h.delta ? ` ${h.delta}` : '（送的）'}`;
     else if (h.type === 'ticket') what = esc(h.item || '獲得抽獎券');
     else if (h.studentId === null) what = esc(h.name);
     else what = `${h.delta > 0 ? '+' : ''}${h.delta}${bankText(h.bank)}`;
@@ -710,7 +704,6 @@
     if (Lottery.isOpen()) Lottery.close();
     if (Slot.isOpen()) Slot.close();
     if (Scratch.isOpen()) Scratch.close();
-    if (Monopoly.isOpen()) Monopoly.close();
     if (Arcade.isOpen()) Arcade.close();
     Zone.close(true);
     Lesson.close(true);
@@ -818,19 +811,15 @@
     const pr = Number(z.price) || 10;
     $('inZoneOn').checked = !!z.on;
     $('inNearMiss').checked = sl.nearMiss !== false;
-    $('inMpPer').value = data.settings.monopoly.perRoll;
     const ar = data.settings.arcade;
     CLAW_IN.forEach(([id, path]) => { $(id).value = path.reduce((o, k) => o[k], ar.claw); });
     $('inClawTol').value = String(ar.claw.tol); $('inClawShake').checked = !!ar.claw.shake; $('inClawCaps').value = ar.claw.capsule.join('\n');
     $('inPlinko').value = Arcade.plinkoPrizes().join(', ');
-    $('inKartAssist').checked = ar.kartAssist !== false;
+    $('inLoot').checked = ar.loot !== false;
     $('inMolePer').value = ar.molePer; $('inStackPer').value = ar.stackPer ?? 2; $('inSaveDays').value = ar.saveDays;
     { const c = ar.claw, best = Arcade.clawBest(c), f1 = (v) => v.toFixed(1), bad = best > pr;
       $('clawEv').innerHTML = `一局 1 張（${pr} 點），10 次對準 8 次的話，平均拿回：迷你 ${f1(Arcade.clawReturn(c, 'S', 0.8))}、中 ${f1(Arcade.clawReturn(c, 'M', 0.8))}、金色大 ${f1(Arcade.clawReturn(c, 'L', 0.8))} 點。<br>最厲害的玩法平均 ${f1(best)} 點 ${bad ? '<b style="color:#d32f2f">⚠️ 超過成本，學生可以一直賺點數</b>' : '✅ 不會穩賺'}`; }
     $('plinkoEv').textContent = `丟一顆平均 ${(Arcade.plinkoEV() - pr).toFixed(1).replace('.0', '')} 點（已扣入場券 ${pr} 點）。中間的格子最常掉進去。`;
-    $('inMpStart').value = data.settings.monopoly.startCoins;
-    $('inMpSalary').value = data.settings.monopoly.salary;
-    $('inMpAuto').checked = !!data.settings.monopoly.autoOpen;
     $('inZonePrice').value = pr;
     $('outPrice').textContent = pr;
     const sc = z.scratch;
@@ -1209,8 +1198,6 @@
     toast(data.settings.zone.on ? '遊樂場開放了 🎡' : '遊樂場休息中 😴', false);
   };
   $('btnZone').onclick = toggleZone;
-  $('btnMono').innerHTML = '<span class="em">🏙️</span><span>大富翁</span>';
-  $('dMono').innerHTML = '<span class="em">🏙️</span>';
   $('btnClassDraw').innerHTML = '<span class="em">🎉</span><span>全班加分</span>';
   $('dClassDraw').innerHTML = '<span class="em">🎉</span>';
   $('btnClassDraw').onclick = () => Lottery.openClass();
@@ -1234,13 +1221,6 @@
   $('dCountdown').onclick = () => Countdown.open();
   $('btnMcCount').onclick = () => fromMini((o) => Countdown.open(o));
   $('btnMiniCount').onclick = () => fromMini((o) => Countdown.open(o));
-  $('btnMono').onclick = () => Monopoly.open();
-  $('dMono').onclick = () => Monopoly.open();
-  const MP = () => data.settings.monopoly;
-  $('inMpPer').onchange = (e) => { MP().perRoll = Math.max(1, Math.min(50, Math.round(Number(e.target.value) || 5))); save(); renderSlotSettings(); };
-  $('inMpStart').onchange = (e) => { MP().startCoins = Math.max(0, Math.min(999, Math.round(Number(e.target.value) || 100))); save(); };
-  $('inMpSalary').onchange = (e) => { MP().salary = Math.max(0, Math.min(999, Math.round(Number(e.target.value) || 50))); save(); };
-  $('inMpAuto').onchange = (e) => { MP().autoOpen = e.target.checked; save(); };
   $('inNearMiss').onchange = (e) => { data.settings.slot.nearMiss = e.target.checked; save(); };
   const AR = () => data.settings.arcade;
   const clampIn = (v, lo, hi, d) => { const n = Number(v); return Math.max(lo, Math.min(hi, Math.round(v === '' || !Number.isFinite(n) ? d : n))); };
@@ -1260,14 +1240,10 @@
     if (data.arcade) delete data.arcade.race;
     save(); toast('排行榜已歸零', true);
   };
-  $('inKartAssist').onchange = (e) => { AR().kartAssist = e.target.checked; save(); };
+  $('inLoot').onchange = (e) => { AR().loot = e.target.checked; save(); };
   $('inMolePer').onchange = (e) => { AR().molePer = clampIn(e.target.value, 1, 20, 2); save(); };
   $('inStackPer').onchange = (e) => { AR().stackPer = clampIn(e.target.value, 1, 20, 2); save(); };
   $('inSaveDays').onchange = (e) => { AR().saveDays = clampIn(e.target.value, 1, 60, 7); save(); };
-  $('btnMpReset').onclick = async () => {
-    if (!(await confirmBox('確定要開始新的一局大富翁嗎？\n金幣、位置、地產、欠款會重新開始（擲骰機會保留；按錯可以復原）', '新的一局'))) return;
-    Monopoly.reset(); toast('大富翁新的一局開始了', true);
-  };
   $('dZone').onclick = toggleZone;
   const toggleSound = () => { data.settings.sound.on = !data.settings.sound.on; save(); applySound(); toast(data.settings.sound.on ? '音效開' : '已靜音', false); };
   $('btnPin').onclick = togglePin;
@@ -1305,7 +1281,6 @@
     if (Scratch.isOpen()) { Scratch.onKey(e); return; }
     if (Arcade.isOpen()) { Arcade.onKey(e); return; }
     if (Zone.isOpen()) { Zone.onKey(e); return; }
-    if (Monopoly.isOpen()) { Monopoly.onKey(e); return; }
     const typing = e.target.closest('input, textarea, select');
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); }
     if (e.key === 'Escape') {

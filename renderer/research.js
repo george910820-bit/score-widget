@@ -3,7 +3,7 @@
 window.Research = (() => {
   'use strict';
   const LUCK = { 吃角子老虎機: 1, 刮刮樂: 1, 彈珠台: 1, 夾娃娃機: 1, 猜大小: 1, 小動物賽跑: 1 };
-  const SKILL = { 打地鼠: 1, 翻牌記憶配對: 1, 虎尾大賽車: 1, 疊疊樂: 1 };
+  const SKILL = { 打地鼠: 1, 翻牌記憶配對: 1, 疊疊樂: 1 }, MIX = { 虎尾大賽車: 1 };   // 賽車 v2 有隨機道具和特長車，改成混合
   const price = () => Number(W.data.settings.zone.price) || 10;
   const r1 = (x) => Math.round(x * 10) / 10;
 
@@ -21,7 +21,7 @@ window.Research = (() => {
   const dateOf = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
 
   // 規則改版後加的欄位（舊資料沒有，匯出時賽車和夾娃娃機的舊資料標成 v1）
-  const EXTRA = ['rule', 'track', 'laps', 'grid', 'sec', 'help'];
+  const EXTRA = ['rule', 'track', 'laps', 'grid', 'sec', 'help', 'car', 'mode', 'items', 'bots', 'got', 'hits'];
   const RULED = { 虎尾大賽車: 1, 夾娃娃機: 1 };
 
   // 共用：寫一列
@@ -30,7 +30,7 @@ window.Research = (() => {
     const dt = new Date();
     const row = {
       t: dt.toISOString(), d: dateOf(dt), sid: s.id, name: s.name, cls: W.cls().name,
-      ev, game: game || '', kind: game ? (LUCK[game] ? '機率' : SKILL[game] ? '技巧' : '') : '',
+      ev, game: game || '', kind: game ? (LUCK[game] ? '機率' : SKILL[game] ? '技巧' : MIX[game] ? '混合' : '') : '',
       visit: r.visit[s.id] || 0,
       score: s.score, tickets: s.zoneTickets || 0, ...(f || {})
     };
@@ -78,6 +78,9 @@ window.Research = (() => {
     R().last[s.id] = { game, result: res, net };
   }
 
+  // 賽車開箱、買車（機率 vs 確定）
+  function loot(s, ev, choice, o) { push(s, ev, '賽車車庫', { choice, cost: o.cost, round: o.round ?? '', note: o.note || '', rule: 'v2' }); }
+
   // 存錢機
   function saving(s, what, note) { push(s, what, '存錢機', { note: note || '' }); }
 
@@ -88,7 +91,7 @@ window.Research = (() => {
     ['sunk', '前面連續失敗次數'], ['p', '中獎機率%'], ['prize', '可得或拿到(點)'], ['cost', '成本(點)'], ['evp', '期望值(點)'],
     ['net', '淨得(點)'], ['result', '結果'], ['prevGame', '上一個遊戲'], ['prevResult', '上一次結果'],
     ['same', '跟上一次同遊戲'], ['score', '點數(事件後)'], ['tickets', '入場券(事件後)'], ['note', '備註'],
-    ['rule', '規則版本'], ['track', '賽道'], ['laps', '圈數'], ['grid', '起跑位置'], ['sec', '完賽秒數'], ['help', '加油等級']
+    ['rule', '規則版本'], ['track', '賽道'], ['laps', '圈數'], ['grid', '起跑位置'], ['sec', '完賽秒數'], ['help', '加油等級'], ['car', '用車'], ['mode', '比賽方式'], ['items', '道具設定'], ['bots', '電腦車'], ['got', '拿到道具'], ['hits', '被打次數']
   ];
   const cell = (v) => {
     if (v === undefined || v === null) return '';
@@ -158,5 +161,5 @@ window.Research = (() => {
   function count() { return R().log.length; }
   function clear() { const r = R(); r.log = []; r.last = {}; r.visit = {}; }
 
-  return { enter, leave, buy, pick, decide, outcome, saving, csv, summary, count, clear, rows: () => R().log };
+  return { enter, leave, buy, pick, decide, outcome, saving, loot, csv, summary, count, clear, rows: () => R().log };
 })();

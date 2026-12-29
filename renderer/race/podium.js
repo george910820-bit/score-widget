@@ -1,0 +1,27 @@
+/* 頒獎台：名次由後往前跳上台，第一名最後出場。用賽車畫面同一個 renderer。 */
+window.KartPodium = (V, snd) => {
+  'use strict';
+  const T = window.THREE, { Batch, Bx, Cy, Ic, canvas, FONT } = KartView.kit, INK = KartView.INK, CC = KartView.CC, R = V.renderer;
+  const sc = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, .1, 120); sc.background = new T.Color('#8fd8ff'); sc.add(new T.HemisphereLight('#ffffff', '#cfe0b8', 2.15)); const l = new T.DirectionalLight('#fff3dc', 1.85); l.position.set(-5, 10, 8); sc.add(l);
+  const SPOT = [[0, 1.75, 0], [-2.35, 1.25, .1], [2.35, .9, .1], [4.75, .05, .9]], B = new Batch();
+  B.add(Bx(60, .1, 30, .01), '#7fd364', 0, -.05, -6, 0, 0, 0, 1, 1, 1, false).add(Cy(6.6, 6.8, .1, 48), '#f3e3bf', .6, .0, .3, 0, 0, 0, 1, 1, 1, false);
+  [['#ffd02e', 1.75], ['#dfe5ee', 1.25], ['#f0a060', .9]].forEach(([c, h], i) => { const [x, , z] = SPOT[i]; B.add(Bx(2.2, h, 1.9, .08), c, x, h / 2, z).add(Bx(2.3, .12, 2.0, .04), '#ffffff', x, h - .04, z); });
+  B.add(Bx(6, 2, 2, .06), '#f6ecd6', 5.4, 1, -8).add(Bx(6.4, .25, 2.3, .04), '#7b8794', 5.4, 2.1, -8).add(Cy(.36, .55, 5), '#eadfcd', 1.6, 2.5, -8.4).add(Cy(.42, .45, .25), '#e8503f', 1.6, 4.4, -8.4);
+  for (const x of [-4.6, 5.9]) B.add(Cy(.1, .12, 4.6), '#ff4f86', x, 2.3, -2.2).add(Ic(.2, 1), '#ffd02e', x, 4.7, -2.2);
+  for (let i = 0; i < 22; i++) { const x = -4.45 + i * .49, y = 4.35 - Math.sin(i / 21 * Math.PI) * .7; B.add(new T.ConeGeometry(.2, .42, 3), CC[i % 4], x, y, -2.2, Math.PI, 0, 0, 1, 1, .3); }
+  sc.add(B.mesh(.03));
+  const num = (n, x, y, z) => { const m = new T.Mesh(new T.PlaneGeometry(.74, .74), new T.MeshBasicMaterial({ transparent: true, map: canvas(128, 128, (g) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fill(); g.strokeStyle = INK; g.lineWidth = 9; g.stroke(); g.fillStyle = INK; g.font = '900 78px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, 64, 70); }) })); m.position.set(x, y, z); sc.add(m); }; num('1', 0, .82, 1.0); num('2', -2.35, .58, 1.1); num('3', 2.35, .43, 1.1);
+  // 看台上會跳的觀眾
+  const N = 48, crowd = new T.InstancedMesh(Ic(.26, 1), new T.MeshToonMaterial({ gradientMap: KartView.kit.grad }), N), mm = new T.Matrix4(), cs = ['#ffcc80', '#ff8a80', '#fff176', '#80deea', '#f48fb1', '#a5d6a7'], kc = new T.Color(); for (let i = 0; i < N; i++) crowd.setColorAt(i, kc.set(cs[i * 5 % 6])); sc.add(crowd); sc.add(new Batch().add(Bx(8, .8, 1, .05), '#8fa0ff', -5.4, .4, -5).add(Bx(8, 1.5, 1, .05), '#7c8df2', -5.4, .75, -6).add(Bx(8, 2.2, 1, .05), '#8fa0ff', -5.4, 1.1, -7).mesh(.03));
+  const PN = 160, pm = new T.InstancedMesh(new T.PlaneGeometry(.16, .1), new T.MeshBasicMaterial({ side: T.DoubleSide }), PN), PA = [...Array(PN)].map(() => ({ t: 0 })), q = new T.Quaternion(), e = new T.Euler(), a = new T.Vector3(), b = new T.Vector3(1, 1, 1); pm.frustumCulled = false; for (let i = 0; i < PN; i++) { pm.setMatrixAt(i, mm.makeScale(0, 0, 0)); pm.setColorAt(i, kc.set([...CC, '#ff6fa8', '#ffffff'][i % 6])); } sc.add(pm);
+  let L = [], t = 0, W = 1, H = 1, calm = false, fired = {}, fr = { x: 0, y: 0, w: 1, h: 1 };
+  function show(list, c) { L.forEach((x) => sc.remove(x.K.g)); calm = c; t = 0; fired = {}; L = list.map((c, i) => { const K = KartCars.build('morph', c.car, { color: CC[c.i], driver: c.driver }); if (c.flag) { const f = KartGear.flag(c.flag); f.scale.setScalar(.5); f.position.set(-.3, .45, -.55); K.body.add(f); } K.g.scale.setScalar(1.45); K.g.visible = false; sc.add(K.g); return { K, i, at: .5 + (list.length - 1 - i) * .75 + (i ? 0 : .3) }; }); }
+  function resize(w, h, free) { W = w; H = h; fr = free; }
+  function draw(dt) {
+    t += dt; const n = L.length; L.forEach((x) => { const [px, py, pz] = SPOT[x.i], u = (t - x.at) / .5; x.K.g.visible = u > 0; if (u <= 0) return; if (!fired[x.i]) { fired[x.i] = 1; snd('hop', n - 1 - x.i); if (!x.i) snd('fanfare'); } const k = Math.min(1, u), done = t - x.at > .5, jump = done && x.i === 0 && !calm ? Math.abs(Math.sin((t - x.at) * 4)) * .22 : 0; x.K.g.position.set(px, py + (1 - k) * (1 - k) * 5 + jump, pz); const sq = u > 1 && u < 1.6 ? Math.sin((u - 1) / .6 * Math.PI) * .2 : 0; x.K.body.scale.set(1 + sq, 1 - sq, 1 + sq); x.K.g.rotation.y = .45 + Math.sin(t * .9 + x.i) * .3; });
+    for (let i = 0; i < N; i++) { const r = i % 3, j = i / 3 | 0; crowd.setMatrixAt(i, mm.makeTranslation(-9.1 + j * .5 + r * .1, 1.05 + r * .7 + (calm ? 0 : Math.max(0, Math.sin(t * 7 + i * 1.7)) * .22), -5 - r)); } crowd.instanceMatrix.needsUpdate = true;
+    const go = L.length && t > L[0].at; for (let i = 0; i < PN; i++) { const p = PA[i]; if (p.t <= 0) { if (go && !calm && Math.random() < dt * .9) Object.assign(p, { t: 4, x: -6 + Math.random() * 12.5, y: 7 + Math.random() * 2, z: -1.5 + Math.random() * 4, s: Math.random() * 6 }); else { pm.setMatrixAt(i, mm.makeScale(0, 0, 0)); continue; } } p.t -= dt; p.y -= dt * 2; pm.setMatrixAt(i, mm.compose(a.set(p.x + Math.sin(p.t * 3 + p.s) * .3, p.y, p.z), q.setFromEuler(e.set(p.t * 5 + p.s, p.t * 3, p.s)), b)); if (p.y < 0) p.t = 0; } pm.instanceMatrix.needsUpdate = true;
+    const wide = n > 3 ? 13 : 9.6, cx = n > 3 ? .95 : 0, tv = Math.tan(cam.fov * Math.PI / 360), D = Math.max(wide / 2 / (tv * fr.w / H), 5.8 / 2 / (tv * fr.h / H)) + 1.5; cam.aspect = W / H; cam.position.set(cx, 1.6 + D * .22, D); cam.lookAt(cx, 1.55, 0); cam.setViewOffset(W, H, W / 2 - (fr.x + fr.w / 2), H / 2 - (fr.y + fr.h / 2), W, H); cam.updateProjectionMatrix(); R.render(sc, cam);
+  }
+  return { show, draw, resize };
+};

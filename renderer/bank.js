@@ -1,8 +1,8 @@
 // 分數庫的規則（不碰畫面，方便單獨測試）：扣分怎麼分、同一個學生在不同組共用分數庫
 (function (root) {
   'use strict';
-  // 同一個人共用的東西；其他（這堂課分數、抽獎券、大富翁）各組分開
-  const SHARED = ['score', 'zoneTickets', 'savings', 'plush', 'clawPity', 'clawDay', 'clawPlays', 'hideBank'];
+  // 同一個人共用的東西；其他（這堂課分數、抽獎券）各組分開
+  const SHARED = ['score', 'zoneTickets', 'savings', 'plush', 'clawPity', 'clawDay', 'clawPlays', 'garage', 'hideBank'];
   const num = (v) => Number(v) || 0;
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const list = (v) => (Array.isArray(v) ? v : []);
@@ -47,6 +47,7 @@
       if (d > bd) { bank.clawDay = s.clawDay; bank.clawPlays = num(s.clawPlays); } else if (d && d === bd) bank.clawPlays = Math.max(num(bank.clawPlays), num(s.clawPlays));
       if (s.clawPity !== undefined && num(s.clawPity) !== num(base.clawPity)) bank.clawPity = num(s.clawPity);
     });
+    const gs = [base.garage, ...ss.map((s) => s.garage)].filter((g) => g && typeof g === 'object'); if (gs.length) bank.garage = gs.sort((a, b) => num(b.n) + list(b.own).length - num(a.n) - list(a.own).length)[0];
     bank.hideBank = !!base.hideBank || ss.some((s) => s.hideBank);
   }
 
@@ -68,6 +69,12 @@
   // 目前算是「不同帳」的幾份：已經共用的算一份
   function accounts(ss) { const seen = new Map(); ss.forEach((s) => { const k = s.bankId || 's:' + s.id; if (!seen.has(k)) seen.set(k, s); }); return [...seen.values()]; }
 
+  // 兩邊的車庫合在一起：車和造型都留，零件相加；開箱次數取多的，今天已經開的也算進來
+  function garages(gs) {
+    if (!gs.length) return undefined; const top = gs.slice().sort((a, b) => num(b.n) - num(a.n))[0], add = (k) => gs.reduce((a, g) => a + num(g[k]), 0), day = gs.map((g) => String(g.day || '')).sort().pop(), week = gs.map((g) => String(g.week || '')).sort().pop();
+    return { ...top, own: [...new Set(gs.flatMap((g) => list(g.own)))], parts: add('parts'), spent: add('spent'), paid: add('paid'), day, today: gs.reduce((a, g) => a + (g.day === day ? num(g.today) : 0), 0), week, free: Math.min(...gs.filter((g) => g.week === week).map((g) => num(g.free))) };
+  }
+
   function merge(data, ss, bid) {
     const acc = accounts(ss), group = new Set(ss);
     acc.forEach((s) => members(data, s.bankId).forEach((x) => group.add(x.s)));
@@ -75,7 +82,8 @@
     const bank = {
       score: acc.reduce((a, s) => a + num(s.score), 0), zoneTickets: acc.reduce((a, s) => a + num(s.zoneTickets), 0),
       savings: acc.flatMap((s) => list(s.savings)), plush: {}, clawPity: Math.max(0, ...acc.map((s) => num(s.clawPity))),
-      clawDay: day || undefined, clawPlays: acc.reduce((a, s) => a + (day && s.clawDay === day ? num(s.clawPlays) : 0), 0), hideBank: acc.some((s) => s.hideBank)
+      clawDay: day || undefined, clawPlays: acc.reduce((a, s) => a + (day && s.clawDay === day ? num(s.clawPlays) : 0), 0), hideBank: acc.some((s) => s.hideBank),
+      garage: garages(acc.map((s) => s.garage).filter((g) => g && typeof g === 'object'))
     };
     acc.forEach((s) => Object.entries(obj(s.plush)).forEach(([k, v]) => { bank.plush[k] = num(bank.plush[k]) + num(v); }));
     data.banks[bid] = bank;
