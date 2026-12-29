@@ -22,6 +22,7 @@
       <button class="icon-btn danger" id="btnClose" title="關閉"></button>
     </header>
 
+    <div class="lesson-bar hidden" id="lessonBar"><span id="lessonSum"></span><button id="btnLessonBell" title="下課：把這堂課的分數存進分數庫">🔔 下課</button></div>
     <main id="list"></main>
 
     <footer class="statusbar">
@@ -41,6 +42,7 @@
     <header class="d-head">
       <div class="d-title"><select id="dClassSelect" class="d-class-sel" title="切換組別"></select><small id="dSummary"></small></div>
       <div class="drag-space"></div>
+      <button class="d-btn hidden" id="dBell" title="下課：把這堂課的分數存進分數庫"><span class="em">🔔</span></button>
       <button class="d-btn" id="dCountdown" title="搶答倒數（賽車燈／321）"></button>
       <button class="d-btn" id="dClassDraw" title="全班加分：全班一起抽獎"></button>
       <button class="d-btn" id="dMono" title="打開虎尾大富翁"></button>
@@ -59,6 +61,7 @@
     <div class="mini-handle" title="拖曳移動">⋮⋮</div>
     <select class="mini-class" id="miniClassSelect" title="切換組別"></select>
     <div id="miniChips"></div>
+    <button class="icon-btn mini-em hidden" id="btnMiniBell" title="下課：把這堂課的分數存進分數庫">🔔</button>
     <button class="icon-btn mini-em" id="btnMiniCount" title="搶答倒數（全螢幕）">⏱️</button>
     <button class="icon-btn mini-em" id="btnMiniClassDraw" title="全班加分（全螢幕）">🎉</button>
     <button class="icon-btn" id="btnMiniStyle" title="換成卡片模式（有頭貼和加減分按鈕）"></button>
@@ -71,8 +74,9 @@
     <header class="mc-head">
       <span class="mini-handle" title="拖曳移動">⋮⋮</span>
       <select class="mini-class mc-sel" id="mcClassSelect" title="切換組別"></select><span class="mc-title" id="mcTitle"></span>
+      <button class="mk-class hidden" id="btnMcBell" title="下課：把這堂課的分數存進分數庫">🔔 下課</button>
       <button class="mk-class" id="btnMcCount" title="搶答倒數">⏱</button>
-      <button class="mk-class" id="btnMcClass" title="全班加分：全班一起抽獎">🎉 全班</button>
+      <button class="mk-class" id="btnMcClass" title="全班加分：全班一起抽獎">🎉</button>
       <button class="icon-btn" id="btnMcStyle" title="換成橫條模式"></button>
       <button class="icon-btn" id="btnMcPin" title="置頂（點一下切換）"></button>
       <button class="icon-btn" id="btnMcExpand" title="展開"></button>
@@ -120,10 +124,21 @@
           </label>
           <div class="btn-row"><button id="btnPaste" class="primary">加入名單</button></div>
         </div>
+        <div class="card hidden" id="linkCard">
+          <h3>同一個學生在不同組</h3>
+          <p class="muted">共用後，分數庫、入場券、存錢機和娃娃是同一份；這堂課分數各組分開。名字要一樣才會出現在這裡。這裡看得到數字，請先不要投影。</p>
+          <div id="linkList"></div>
+        </div>
       </div>
 
       <!-- 加減分 -->
       <div data-pane="score" class="hidden">
+        <div class="card">
+          <h3 id="lessonTitle">這堂課分數</h3>
+          <label class="check"><input id="inLesson" type="checkbox"> 每堂課從 0 開始，下課存進分數庫</label>
+          <p class="muted">現在的分數會變成分數庫。超過 50 分鐘沒加減分會自動存入。</p>
+          <div class="btn-row" id="rowEyes"><button id="btnHideAll">分數庫全部藏起來</button><button id="btnShowAll">全部顯示</button></div>
+        </div>
         <div class="card">
           <h3>加減分</h3>
           <label class="field inline">每次加減
@@ -364,7 +379,7 @@
         </div>
       </div>
 
-      <p class="version">學生加分小工具 v7.14.0</p>
+      <p class="version">學生加分小工具 v7.15.0</p>
     </div>
   </section>
 
@@ -383,6 +398,7 @@
     </div>
   </div>
 </div>
+<script src="bank.js"></script>
 <script src="sound.js"></script>
 <script src="avatar.js"></script>
 <script src="fx.js"></script>
@@ -400,6 +416,7 @@
 <script src="zone.js"></script>
 <script src="monopoly.js"></script>
 <script src="countdown.js"></script>
+<script src="lesson.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

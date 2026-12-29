@@ -36,7 +36,7 @@ window.Arcade = (() => {
       stage: root.querySelector('.ar-stage'),
       info: (html) => { root.querySelector('.ar-info').innerHTML = html; },
       actions: (html) => { const a = root.querySelector('.ar-actions'); a.innerHTML = html; return a; },
-      sub() { root.querySelector('.ar-sub').textContent = `⭐ ${student.score}・🎟 入場券 ${student.zoneTickets || 0} 張`; },
+      sub() { root.querySelector('.ar-sub').textContent = `${W.bankWord()}${student.score}・🎟 入場券 ${student.zoneTickets || 0} 張`; },
       setBusy(b) { sh.busy = b; root.classList.toggle('busy', b); },
       result(big, hit, lines, buttons) {
         const box = root.querySelector('.ar-result');

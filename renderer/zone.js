@@ -38,7 +38,7 @@ window.Zone = (() => {
     const canBuy = s.score >= p;
     cur.root.innerHTML = `
       <div class="lotto-top">
-        <div class="lotto-who">${Avatar.html(s, 40)}<div><b>${esc(s.name)}</b><div class="lotto-sub">⭐ ${s.score} 點</div></div></div>
+        <div class="lotto-who">${Avatar.html(s, 40)}<div><b>${esc(s.name)}</b><div class="lotto-sub">${W.bankWord()}${s.score} 點</div></div></div>
         <div class="slot-title">🎡 遊樂場</div>
         <button class="icon-btn lotto-x" id="zClose" title="關閉（Esc）">✕</button>
       </div>
@@ -49,7 +49,7 @@ window.Zone = (() => {
           <div class="z-buy">
             <button id="zBuy" class="${canBuy ? 'primary' : 'off'}">用 ${p} 點換 1 張</button>
             <button id="zBook" class="z-book">📒 收藏冊 <b>${Object.keys(s.plush || {}).length}</b></button>
-            <div class="z-hint">${canBuy ? `換了以後剩 ⭐ ${s.score - p} 點` : `點數不夠（要 ${p} 點）`}${rp && !rp.can ? `<br>不換的話：${esc(rp.text)}` : ''}</div>
+            <div class="z-hint">${canBuy ? `換了以後剩 ${W.bankWord()}${s.score - p} 點` : `點數不夠（要 ${p} 點）`}${rp && !rp.can ? `<br>不換的話：${esc(rp.text)}` : ''}</div>
           </div>
         </div>
         <div class="z-games">
@@ -83,7 +83,7 @@ window.Zone = (() => {
     if (s.score < p) { W.toast(`點數不夠，要 ${p} 點才能換 1 張`, false); Sound.minus(); return; }
     const rp = W.rewardProgress(s.score);
     const extra = rp && !rp.can ? `\n（不換的話，${rp.text}）` : '';
-    if (!(await W.confirm(`要用 ${p} 點換 1 張入場券嗎？\n換了以後剩 ⭐ ${s.score - p} 點。${extra}`, '換！'))) return;
+    if (!(await W.confirm(`要用 ${p} 點換 1 張入場券嗎？\n換了以後剩 ${W.bankWord()}${s.score - p} 點。${extra}`, '換！'))) return;
     W.snapshot(`${s.name} 換入場券`);
     s.score -= p;
     s.zoneTickets = (s.zoneTickets || 0) + 1;

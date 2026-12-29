@@ -1,7 +1,7 @@
 {
   "name": "score-widget",
   "productName": "學生加分小工具",
-  "version": "7.14.0",
+  "version": "7.15.0",
   "description": "置頂在桌面上的學生加分小工具",
   "author": "蔡爾源",
   "license": "MIT",
@@ -23,6 +23,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "winbox.js",
       "renderer/**/*",
       "build/icon.png"
     ],

@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
+const WinBox = require('./winbox.js');
 
 // 搶答小遊戲放在 iframe 裡，讓它們不用再點一次也能出聲音
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -78,7 +79,13 @@ function loadData() {
 
 // ---------- 視窗 ----------
 let win = null;
-let winState = { width: 340, height: 520, x: undefined, y: undefined, pinned: true, mini: false, miniStyle: 'bar', cardW: 380, cardH: 440 };
+const DEFAULT_WIN = { width: 340, height: 520, x: undefined, y: undefined, lastW: 0, lastH: 0, pinned: true, mini: false, miniStyle: 'bar', barCap: 0, cardUserW: 0, anchor: null };
+// 目前位置所在那個螢幕的可用範圍（不含工作列）
+const workArea = (a) => (a ? screen.getDisplayNearestPoint({ x: Math.round(a.x + (a.right ? -20 : 20)), y: Math.round(a.y + 10) }) : screen.getPrimaryDisplay()).workArea;
+let box = null, winState = { ...DEFAULT_WIN };
+let content = null;      // 畫面最後一次量到的大小
+let placed = null;       // 程式自己放的位置，用來分辨是不是使用者拖的
+let sizing = false;      // 使用者正在拉邊框
 
 function boundsVisible(b) {
   if (b.x === undefined || b.y === undefined) return false;
@@ -95,13 +102,17 @@ function saveWinState() {
 }
 
 function createWindow() {
-  const saved = readJSON(WIN_FILE);
-  if (saved) winState = { ...winState, ...saved };
+  const saved = readJSON(WIN_FILE) || {};
+  const st = { ...DEFAULT_WIN };
+  Object.keys(DEFAULT_WIN).forEach((k) => { if (saved[k] !== undefined && saved[k] !== null) st[k] = saved[k]; });
+  box = WinBox.create(st, workArea);
+  winState = box.state;
+  const [minW, minH] = box.minSize();
   const opts = {
-    width: winState.mini && winState.miniStyle === 'card' ? winState.cardW : winState.width,
-    height: winState.mini ? (winState.miniStyle === 'card' ? winState.cardH : 64) : winState.height,
-    minWidth: winState.mini && winState.miniStyle === 'card' ? 180 : 220,
-    minHeight: winState.mini ? (winState.miniStyle === 'card' ? 150 : 40) : 160,
+    width: Math.round(winState.mini ? winState.lastW || 366 : winState.width),
+    height: Math.round(winState.mini ? winState.lastH || 64 : winState.height),
+    minWidth: minW,
+    minHeight: minH,
     frame: false,
     resizable: true,
     alwaysOnTop: winState.pinned,
@@ -122,22 +133,42 @@ function createWindow() {
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
-  const track = () => {
-    if (!win || win.isMinimized() || win.isMaximized()) return;
+  const same = (p, q) => p && ['x', 'y', 'width', 'height'].every((k) => Math.abs(p[k] - q[k]) <= 1);
+  const busyWin = () => !win || win.isMinimized() || win.isMaximized();
+  const remember = (b) => { winState.x = b.x; winState.y = b.y; if (winState.mini) { winState.lastW = b.width; winState.lastH = b.height; } saveWinState(); };
+  if (!winState.anchor || opts.x === undefined) box.setAnchor(win.getBounds());
+  // 使用者拖曳視窗：記住位置；換到別的螢幕時，重新告訴畫面可以用多大
+  win.on('moved', () => {
+    if (busyWin()) return;
     const b = win.getBounds();
-    winState.x = b.x; winState.y = b.y;
-    // 卡片迷你模式有自己的大小，不影響一般視窗
-    if (winState.mini && winState.miniStyle === 'card') { winState.cardW = b.width; winState.cardH = b.height; }
-    else { winState.width = b.width; if (!winState.mini) winState.height = b.height; }
-    saveWinState();
-  };
-  win.on('moved', track);
-  win.on('resized', track);
+    if (same(placed, b)) return;
+    placed = b; box.setAnchor(b); remember(b); sendLimits();
+  });
+  // 使用者拉邊框：橫條記最長多長，卡片記寬度（高度自動），一般視窗記寬高
+  win.on('will-resize', () => { sizing = true; });
+  win.on('resized', () => {
+    sizing = false;
+    if (busyWin()) return;
+    const b = win.getBounds();
+    if (same(placed, b)) return;
+    placed = b; box.resized(b, content); remember(b);
+    if (winState.mini) sendLimits();
+  });
   win.on('closed', () => { win = null; });
   // 最大化時通知畫面切換成展示模式
   const sendMax = () => { if (win) win.webContents.send('win:maximized', win.isMaximized()); };
   win.on('maximize', sendMax);
   win.on('unmaximize', sendMax);
+}
+
+function sendLimits() { if (win && winState.mini) win.webContents.send('win:limits', box.limits()); }
+function put(b) {
+  placed = b;
+  const c = win.getBounds();
+  if (['x', 'y', 'width', 'height'].some((k) => Math.abs(c[k] - b[k]) > 1)) win.setBounds(b);
+  winState.x = b.x; winState.y = b.y;
+  if (winState.mini) { winState.lastW = b.width; winState.lastH = b.height; }
+  saveWinState();
 }
 
 // 只允許開一個，避免兩個視窗同時寫同一份資料
@@ -230,33 +261,23 @@ ipcMain.handle('win:opacity', (_e, v) => {
   return val;
 });
 
-// 切換迷你模式：迷你時視窗高度跟著內容走
-// style：'bar'（橫條，高度跟著內容）或 'card'（長方形卡片，可以自由調整大小）
-ipcMain.handle('win:mini', (_e, on, contentHeight, style) => {
+// 切換迷你模式：橫條、卡片的寬高都跟著內容（畫面量好送過來），位置規則在 winbox.js
+const okSize = (k) => k && Number.isFinite(k.w) && Number.isFinite(k.h) && k.w > 0 && k.h > 0;
+ipcMain.handle('win:mini', (_e, on, size, style) => {
   if (!win) return false;
   if (win.isMaximized()) win.unmaximize();
   winState.mini = !!on;
   if (style === 'bar' || style === 'card') winState.miniStyle = style;
-  const b = win.getBounds();
-  if (on && winState.miniStyle === 'card') {
-    win.setMinimumSize(180, 150);
-    win.setBounds({ x: b.x, y: b.y, width: Math.max(180, winState.cardW || 380), height: Math.max(150, winState.cardH || 440) });
-  } else if (on) {
-    win.setMinimumSize(220, 40);
-    win.setBounds({ x: b.x, y: b.y, width: Math.max(220, winState.width || 340), height: Math.max(40, Math.round(contentHeight || 64)) });
-  } else {
-    win.setMinimumSize(220, 160);
-    win.setBounds({ x: b.x, y: b.y, width: Math.max(220, winState.width || 340), height: Math.max(160, winState.height || 520) });
-  }
-  saveWinState();
+  win.setMinimumSize(...box.minSize());
+  if (on) { content = okSize(size) ? size : { w: 366, h: 120 }; put(box.mini(content)); } else put(box.full());
   return winState.mini;
 });
 
-ipcMain.handle('win:fit', (_e, contentHeight) => {
-  if (!win || !winState.mini || winState.miniStyle === 'card') return;
-  const b = win.getBounds();
-  const h = Math.max(40, Math.round(contentHeight));
-  if (Math.abs(b.height - h) > 1) win.setBounds({ x: b.x, y: b.y, width: b.width, height: h });
+ipcMain.handle('win:fit', (_e, size) => {
+  if (!win || !winState.mini || win.isMaximized() || !okSize(size)) return;
+  content = size;
+  if (!sizing) put(box.mini(size));
 });
+ipcMain.handle('win:limits', () => box.limits());
 
 ipcMain.handle('app:openDataDir', () => shell.openPath(DATA_DIR));

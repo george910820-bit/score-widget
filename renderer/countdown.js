@@ -288,7 +288,7 @@ window.Countdown = (() => {
         <div class="cd-pick-head">誰搶到了？點他直接加分
           <span class="cd-pts">${[1, 2, 3, 5].map((n) => `<button data-pts="${n}" class="${n === pickPts ? 'on' : ''}">+${n}</button>`).join('')}</span></div>
         <div class="cd-kids">${list.map((s) => `<button class="cd-kid${got[s.id] ? ' got' : ''}" data-sid="${s.id}">
-          ${Avatar.html(s, 46)}<span class="nm">${esc(s.name)}</span><span class="sc">⭐ ${s.score}</span>${got[s.id] ? `<i class="cd-got">+${got[s.id]}</i>` : ''}</button>`).join('')}</div>`;
+          ${Avatar.html(s, 46)}<span class="nm">${esc(s.name)}</span><span class="sc">⭐ ${W.earned(s)}</span>${got[s.id] ? `<i class="cd-got">+${got[s.id]}</i>` : ''}</button>`).join('')}</div>`;
       p.querySelectorAll('[data-pts]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); pickPts = Number(b.dataset.pts); draw(); });
       p.querySelectorAll('[data-sid]').forEach((b) => b.onclick = (e) => {
         e.stopPropagation(); b.blur();

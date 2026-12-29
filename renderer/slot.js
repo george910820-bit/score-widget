@@ -102,7 +102,7 @@ window.Slot = (() => {
         ${no ? '<div class="bno">入場券不夠</div>' : ''}
       </button>`;
     }).join('');
-    cur.root.querySelector('#slotSub').textContent = `⭐ ${s.score}・🎟 入場券 ${s.zoneTickets || 0} 張`;
+    cur.root.querySelector('#slotSub').textContent = `${W.bankWord()}${s.score}・🎟 入場券 ${s.zoneTickets || 0} 張`;
     const go = cur.root.querySelector('#slotGo');
     const bet = bets.find((b) => b.id === cur.bet);
     go.classList.toggle('off', !cur.bet);

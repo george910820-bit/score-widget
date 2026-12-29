@@ -18,6 +18,8 @@
     back: svg('<path d="M15 6l-6 6l6 6"/>'),
     soundOn: svg('<path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>'),
     soundOff: svg('<path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/><path d="M16 10l4 4m0 -4l-4 4"/>'),
+    eye: svg('<path d="M2.5 12s3.5 -6.5 9.500 -6.500s9.500 6.500 9.500 6.500s-3.500 6.500 -9.500 6.500s-9.500 -6.500 -9.500 -6.500"/><circle cx="12" cy="12" r="2.8"/>'),
+    eyeOff: svg('<path d="M2.5 12s3.5 -6.5 9.500 -6.500s9.500 6.500 9.500 6.500s-3.500 6.500 -9.500 6.500s-9.500 -6.500 -9.500 -6.500"/><circle cx="12" cy="12" r="2.8"/><path d="M4 4l16 16"/>'),
     screen: svg('<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M7 20h10"/><path d="M9 16v4"/><path d="M15 16v4"/>')
   };
   const $ = (id) => document.getElementById(id);
@@ -127,9 +129,12 @@
     out.classes.forEach((c) => {
       if (!c.id) c.id = uid();
       if (!Array.isArray(c.students)) c.students = [];
+      c.lesson = { on: !!(c.lesson && c.lesson.on), last: Number(c.lesson && c.lesson.last) || 0 };
       c.students.forEach((st) => {
         if (!st.id) st.id = uid();
         st.score = Number(st.score) || 0;
+        st.today = Math.max(0, Number(st.today) || 0);
+        st.hideBank = !!st.hideBank;
         st.tickets = Number(st.tickets) || 0;
         st.ticketProgress = Number(st.ticketProgress) || 0;
         st.pityMiss = Number(st.pityMiss) || 0;
@@ -167,6 +172,7 @@
     if (out.lotteryRemain && out.lotteryRemain.counts) out.lotteryRemain = {};
     if (!Array.isArray(out.rewards)) out.rewards = base.rewards;
     if (!out.classes.some((c) => c.id === out.currentClassId)) out.currentClassId = out.classes[0].id;
+    Bank.bind(out);
     out.version = 4;
     return out;
   }
@@ -198,12 +204,16 @@
   }
 
   function undo() {
+    if (gameOpen()) { toast('請先關掉這個畫面再復原', false); return; }
     const last = undoStack.pop();
     if (!last) { toast('沒有可以復原的動作', false); return; }
+    const hidden = new Map(data.classes.flatMap((c) => c.students.map((s) => [s.id, !!s.hideBank]))); // 眼睛不跟著復原，藏好的分數不會又跑出來
     const rest = JSON.parse(last.json);
     rest.history = data.history.slice(0, last.hlen);
     rest.research = data.research; // 研究紀錄只增不減，復原不會刪掉學生做過的選擇
     data = normalize(rest);
+    data.classes.forEach((c) => c.students.forEach((s) => { if (hidden.has(s.id)) s.hideBank = hidden.get(s.id); }));
+    Lesson.afterUndo();
     save();
     Sound.configure(data.settings.sound);
     renderAll();
@@ -216,19 +226,35 @@
   }
 
   // ---------- 加減分 ----------
+  // 抽獎、遊樂場這些畫面會握著學生資料，開著時不能復原，也先不要自動存入
+  const gameOpen = () => Lottery.isOpen() || Slot.isOpen() || Scratch.isOpen() || Zone.isOpen() || Monopoly.isOpen() || Arcade.isOpen();
+  const blocked = () => gameOpen() || ['settings', 'sheet', 'modal'].some((id) => !$(id).classList.contains('hidden'));
+
+  // 唯一加減分的地方：有開「這堂課」就先算這堂課，不夠扣才扣分數庫
+  function givePoints(s, n, c = cls()) {
+    const noNeg = data.settings.noNegative, was = s.score; let delta;
+    if (Lesson.on(c)) { const r = Bank.split(s.today, s.score, n, noNeg); s.today = r.today; s.score = r.bank; delta = r.delta; if (delta) Lesson.touch(c); }
+    else { s.score = Bank.plain(s.score, n, noNeg); delta = s.score - was; }
+    const bank = Lesson.on(c) ? s.score - was : 0;
+    return { delta, bank, now: earned(s, c), rec: Lesson.on(c) ? { today: s.today, ...(bank ? { bank } : {}) } : {} };
+  }
+  // 畫面上的大字：有開是這堂課，沒開是總分
+  const earned = (s, c = cls()) => (Lesson.on(c) ? s.today : s.score);
+  const bankWord = () => (Lesson.on() ? '分數庫 ' : '⭐ ');
+  const bankText = (b) => (b ? `（分數庫 ${b < 0 ? '−' + -b : '+' + b}）` : '');
+
   function changeScore(studentId, sign, amount) {
+    Lesson.roll();
     const c = cls();
     const s = findStudent(studentId);
     if (!s) return;
     Sound.unlock();
     const step = Number(amount) || Number(data.settings.step) || 1;
-    let next = s.score + sign * step;
-    if (data.settings.noNegative && next < 0) next = 0;
-    const delta = next - s.score;
-    if (delta === 0) { flash(studentId, -1, 0); Sound.minus(); return; }
-    snapshot(`${s.name} ${delta > 0 ? '+' : ''}${delta}`);
-    s.score = next;
-    data.history.push({ t: new Date().toISOString(), type: 'manual', classId: c.id, studentId: s.id, name: s.name, delta, score: next });
+    const noNeg = data.settings.noNegative, pre = Lesson.on(c) ? Bank.split(s.today, s.score, sign * step, noNeg).delta : Bank.plain(s.score, sign * step, noNeg) - s.score;
+    if (pre === 0) { flash(studentId, -1, 0); Sound.minus(); return; }
+    snapshot(`${s.name} ${pre > 0 ? '+' : ''}${pre}`);
+    const g = givePoints(s, sign * step, c), delta = g.delta, next = s.score;
+    data.history.push({ t: new Date().toISOString(), type: 'manual', classId: c.id, studentId: s.id, name: s.name, delta, score: next, ...g.rec });
     let gotTicket = 0;
     const l = data.settings.lottery;
     if (delta > 0 && l.ticketMode === 'ticket') {
@@ -241,8 +267,8 @@
     const gotRoll = Monopoly.onPoints(s, delta);
     save();
     renderScores();
-    flash(studentId, sign, delta);
-    if (delta > 0) Sound.plus(); else Sound.minus();
+    flash(studentId, sign, delta, g.bank);
+    if (delta > 0) Sound.plus(); else if (g.bank) Sound.bankMinus(); else Sound.minus();
     if (gotTicket) {
       setTimeout(() => Sound.ticket(), 250);
       toast(`${s.name} 拿到 ${gotTicket} 張抽獎券 🎟`, true);
@@ -250,17 +276,18 @@
       setTimeout(() => Sound.ticket(), 250);
       toast(`${s.name} 得到 1 次大富翁擲骰機會 🎲`, true);
     } else {
-      toast(`${s.name} ${delta > 0 ? '+' : ''}${delta}　⭐ ${next}`, true);
+      toast(`${s.name} ${delta > 0 ? '+' : ''}${delta}${bankText(g.bank)}　⭐ ${g.now}`, true);
     }
   }
 
-  function flash(studentId, sign, delta) {
+  function flash(studentId, sign, delta, bank) {
     const cssClass = sign > 0 ? 'bump-up' : 'bump-down';
     document.querySelectorAll(`[data-id="${studentId}"]`).forEach((el) => {
       el.classList.remove('bump-up', 'bump-down');
       void el.offsetWidth;
       el.classList.add(cssClass);
-      if ((el.classList.contains('row') || el.classList.contains('dcard')) && delta) {
+      if (bank) { const f = document.createElement('span'); f.className = 'bank-pop'; f.textContent = '分數庫 ' + (bank < 0 ? '−' + -bank : '+' + bank); el.appendChild(f); setTimeout(() => f.remove(), 1500); }
+      else if ((el.classList.contains('row') || el.classList.contains('dcard')) && delta) {
         const f = document.createElement('span');
         f.className = 'float ' + (delta > 0 ? 'up' : 'down');
         f.textContent = (delta > 0 ? '+' : '') + delta;
@@ -288,7 +315,7 @@
 
   function sortedStudents() {
     const list = cls().students.slice();
-    if (data.settings.sort === 'score') list.sort((a, b) => b.score - a.score);
+    if (data.settings.sort === 'score') list.sort((a, b) => earned(b) - earned(a));
     return list;
   }
 
@@ -304,6 +331,17 @@
     }
     return { pct: Math.round(score / next.cost * 100), can: false, text: `離「${next.name}」還差 ${next.cost - score} 點` };
   }
+
+  // 分數庫藏起來的學生，不顯示離獎勵還差多少（不然看得出總分）
+  const progressOf = (s) => (Lesson.on() && s.hideBank ? null : rewardProgress(s.score));
+  // 「分數庫 374 👁」：每位學生一顆眼睛
+  const eyeBtn = (s) => `<button class="eye" data-eye="${s.id}" title="${s.hideBank ? '顯示分數庫' : '藏起分數庫'}" aria-label="${s.hideBank ? '顯示' : '藏起'} ${esc(s.name)} 的分數庫" aria-pressed="${!!s.hideBank}">${s.hideBank ? ICON.eyeOff : ICON.eye}</button>`;
+  const bankLine = (s) => (Lesson.on() ? `<div class="bank-line">分數庫 <b>${s.hideBank ? '•••' : s.score}</b>${eyeBtn(s)}</div>` : '');
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-eye]'); if (!b) return; const s = findStudent(b.dataset.eye); if (!s) return;
+    s.hideBank = !s.hideBank; save(); Sound.tick(); renderScores(); if (!$('sheet').classList.contains('hidden') && $('sheetBox').querySelector('[data-eye]')) openStudentSheet(s.id);
+    const again = [...document.querySelectorAll(`[data-eye="${s.id}"]`)].find((x) => x.offsetParent); if (again) again.focus({ preventScroll: true });
+  });
 
   // ---------- 畫面 ----------
   const esc = (t) => String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -329,19 +367,19 @@
       $('btnEmptyAdd').onclick = () => openSettings('roster', true);
     } else {
       list.innerHTML = students.map((s) => {
-        const rp = rewardProgress(s.score);
+        const rp = progressOf(s);
         return `
         <div class="row" data-id="${s.id}">
-          <button class="name" data-act="name" title="左鍵 +・右鍵 −">${esc(s.name)}</button>
-          <button class="score${rp && rp.can ? ' can' : ''}" data-act="sheet" title="點一下打開學生小卡（抽獎、兌換、頭貼）"><span class="star">★</span>${s.score}${rp && rp.can ? '<i class="gift">🎁</i>' : ''}</button>
+          <div class="who"><button class="name" data-act="name" title="左鍵 +・右鍵 −">${esc(s.name)}</button>${bankLine(s)}</div>
+          <button class="score${rp && rp.can ? ' can' : ''}" data-act="sheet" title="點一下打開學生小卡（抽獎、兌換、頭貼）"><span class="star">★</span>${earned(s)}${rp && rp.can ? '<i class="gift">🎁</i>' : ''}</button>
           <button class="pm minus" data-act="minus" title="扣分">−</button>
           <button class="pm plus" data-act="plus" title="加分">＋</button>
           ${lottoBtn(s, 'pm lotto')}
         </div>`;
       }).join('');
     }
-    const total = students.reduce((sum, s) => sum + s.score, 0);
-    $('summary').textContent = `共 ${students.length} 人・合計 ${total} 分`;
+    const total = students.reduce((sum, s) => sum + earned(s), 0);
+    $('summary').textContent = Lesson.on() ? `共 ${students.length} 人` : `共 ${students.length} 人・合計 ${total} 分`;
   }
 
   // 展示模式：依人數和視窗大小，算出讓卡片最大的排法
@@ -352,7 +390,7 @@
     for (let c = 1; c <= Math.max(1, n); c++) {
       const r = Math.ceil(n / c);
       const cw = (W0 - (c - 1) * 16) / c, ch = (H0 - (r - 1) * 16) / r;
-      const u = Math.min(cw / 10, ch / 13.2);
+      const u = Math.min(cw / 10, ch / (Lesson.on() ? 14.8 : 13.2));
       if (u > best.u) best = { c, u };
     }
     best.u = Math.max(10, Math.min(best.u, 46));
@@ -362,8 +400,8 @@
   function renderGrid() {
     const c = cls();
     const students = sortedStudents();
-    const total = students.reduce((sum, s) => sum + s.score, 0);
-    $('dSummary').textContent = `共 ${students.length} 人・合計 ${total} 分`;
+    const total = students.reduce((sum, s) => sum + earned(s), 0), nt = Lesson.noteOf(c);
+    $('dSummary').textContent = nt && Lesson.on() ? nt.text : `共 ${students.length} 人・${Lesson.on() ? '這堂課' : '合計'} ${total} 分`;
     const g = $('grid');
     if (!students.length) {
       g.style.gridTemplateColumns = '1fr';
@@ -376,12 +414,13 @@
     g.style.setProperty('--u', u + 'px');
     g.classList.toggle('compact', u < 19);
     g.innerHTML = students.map((s) => {
-      const rp = rewardProgress(s.score);
+      const rp = progressOf(s);
       return `
       <div class="dcard" data-id="${s.id}">
         <button class="d-avatar" data-act="name" title="左鍵 +・右鍵 −">${Avatar.html(s, Math.round(u * 4.4))}</button>
         <div class="d-name">${esc(s.name)}</div>
-        <button class="d-score" data-act="sheet" title="打開學生小卡"><span class="star">★</span>${s.score}</button>
+        <button class="d-score" data-act="sheet" title="打開學生小卡"><span class="star">★</span>${earned(s)}</button>
+        ${bankLine(s)}
         ${rp ? `<div class="d-prog${rp.can ? ' can' : ''}"><div class="bar"><i style="width:${rp.pct}%"></i></div><span>${esc(rp.text)}</span></div>` : '<div class="d-prog"></div>'}
         <div class="d-btns">
           <button class="pm minus" data-act="minus" title="扣分">−</button>
@@ -398,10 +437,11 @@
     const box = $('miniChips');
     const students = sortedStudents();
     box.innerHTML = students.length
-      ? students.map((s) => `<button class="chip" data-id="${s.id}" title="左鍵 +・右鍵 −">${esc(s.name)}<b>${s.score}</b></button>`).join('')
+      ? students.map((s) => `<button class="chip" data-id="${s.id}" title="左鍵 +・右鍵 −">${esc(s.name)}<b>${earned(s)}</b></button>`).join('')
       : `<span style="padding:4px 6px;opacity:.8">還沒有學生</span>`;
-    if (mini) requestAnimationFrame(fitMini);
     renderMiniCards();
+    renderLesson();
+    if (mini) requestAnimationFrame(fitMini);
   }
 
   // 卡片迷你模式：頭貼、姓名、分數、− ＋
@@ -413,10 +453,19 @@
     $('mcGrid').innerHTML = students.length
       ? students.map((s) => `<div class="mcard" data-id="${s.id}">
           <div class="mk-av">${Avatar.html(s, 40)}</div>
-          <div class="mk-mid"><div class="mk-name" title="${esc(s.name)}">${esc(s.name)}</div><div class="mk-score">${s.score}</div></div>
+          <div class="mk-mid"><div class="mk-name" title="${esc(s.name)}">${esc(s.name)}</div><div class="mk-score">${earned(s)}</div>${bankLine(s)}</div>
           <div class="mk-btns"><button class="mk-b mk-minus" data-d="-1" title="減分">−</button><button class="mk-b mk-plus" data-d="1" title="加分">＋</button></div>
         </div>`).join('')
       : '<div class="mk-empty">還沒有學生</div>';
+  }
+
+  // 「這堂課」那一條和四個 🔔：沒開的組別都不出現
+  function renderLesson() {
+    const c = cls(), on = Lesson.on(c), n = on && Lesson.noteOf(c), tick = n && n.tick > Date.now();
+    document.body.classList.toggle('lesson', on); $('lessonBar').classList.toggle('hidden', !on);
+    if (on) { $('lessonSum').innerHTML = n ? esc(n.text) : `這堂課　合計 <b>${Lesson.total(c)}</b> 分`; if (tick) setTimeout(renderLesson, n.tick - Date.now() + 50); }
+    ['btnMiniBell', 'btnMcBell', 'dBell'].forEach((id) => { $(id).classList.toggle('hidden', !on); });
+    $('btnMiniBell').textContent = tick ? '✔' : '🔔'; $('btnMcBell').textContent = tick ? '✔ 已存' : '🔔 下課';
   }
 
   function renderPin() {
@@ -468,11 +517,25 @@
   });
 
   // ---------- 迷你模式 ----------
-  function miniHeight() {
-    const z = (Number(data.settings.zoom) || 100) / 100;
-    return Math.ceil($('mini').getBoundingClientRect().height * z);
+  // 視窗大小跟著內容：畫面量好寬高，主程式只負責改視窗和對齊
+  let lim = { maxW: 1280, maxH: 720, barCap: 0, cardUserW: 0 }, sent = '';
+  const zoomNow = () => (Number(data.settings.zoom) || 100) / 100;
+  function measureBar(z) {
+    const m = $('mini'), ch = $('miniChips'); let cap = lim.maxW * 0.6; if (lim.barCap) cap = Math.min(cap, lim.barCap);
+    ch.style.width = ''; m.style.maxWidth = Math.max(300, cap / z) + 'px';
+    const kids = [...ch.children]; if (kids.length > 1 && kids[kids.length - 1].offsetTop > kids[0].offsetTop) ch.style.width = Math.ceil(Math.max(...kids.map((k) => k.offsetLeft + k.offsetWidth)) - kids[0].offsetLeft) + 'px';
+    const r = m.getBoundingClientRect(); return { w: Math.ceil(r.width * z), h: Math.ceil(r.height * z) };
   }
-  function fitMini() { if (mini && miniStyle === 'bar') window.api.fit(miniHeight()); }
+  function measureCard(z) {
+    const box = $('miniCard'), g = $('mcGrid'), head = document.querySelector('.mc-head'), n = Math.max(1, cls().students.length), col = Lesson.on() ? 262 : 205, capH = lim.maxH * 0.9 / z, user = lim.cardUserW / z;
+    box.classList.add('measure'); g.style.setProperty('--cols', 1); const hw = Math.ceil(head.getBoundingClientRect().width); let cols = 1, w = 0, h = 0;
+    const most = Math.min(n, Math.max(1, Math.floor((lim.maxW / z - 12 + 6) / (col + 6)))), first = user ? Math.max(1, Math.min(most, Math.floor((user - 6) / (col + 6)))) : 1;
+    for (cols = first; ; cols++) { w = Math.max(hw, cols * col + (cols - 1) * 6 + 12, user); box.style.width = w + 'px'; g.style.setProperty('--cols', cols); h = box.getBoundingClientRect().height; if (h <= capH || cols >= Math.min(most, Math.max(first, 3))) break; }
+    box.style.width = ''; box.classList.remove('measure'); g.classList.toggle('scroll', h > capH);
+    return { w: Math.ceil(w * z), h: Math.ceil(Math.min(h, capH) * z) };
+  }
+  const measure = () => (miniStyle === 'card' ? measureCard(zoomNow()) : measureBar(zoomNow()));
+  function fitMini() { if (!mini) return; const k = measure(), key = miniStyle + k.w + '×' + k.h; if (key === sent) return; sent = key; window.api.fit(k); }
 
   async function setMini(on, style) {
     mini = on;
@@ -480,14 +543,18 @@
     document.body.classList.toggle('is-mini', on);
     document.body.classList.toggle('mini-card', on && miniStyle === 'card');
     if (on) {
+      lim = (await window.api.limits()) || lim;
       renderMini();
       await new Promise((r) => requestAnimationFrame(r));
-      await window.api.setMini(true, miniHeight(), miniStyle);
+      const k = measure(); sent = miniStyle + k.w + '×' + k.h;
+      await window.api.setMini(true, k, miniStyle);
     } else {
-      await window.api.setMini(false);
+      sent = ''; await window.api.setMini(false);
     }
   }
-  new ResizeObserver(() => fitMini()).observe($('mini'));
+  // 換螢幕、自己拉了邊框：主程式會通知新的上限
+  window.api.onLimits((v) => { lim = v; sent = ''; fitMini(); });
+  { const ro = new ResizeObserver(() => fitMini()); ro.observe($('miniChips')); ro.observe(document.querySelector('.mc-head')); }
 
   // ---------- 提示、小卡 ----------
   let toastTimer = null;
@@ -538,7 +605,8 @@
   }
   function logLine(h) {
     let what;
-    if (h.type === 'lottery') what = `抽獎「${esc(h.item)}」${h.delta >= 0 ? '+' : ''}${h.delta}${h.pity ? '（保底）' : ''}`;
+    if (h.type === 'deposit') what = `🔔 ${h.auto ? '自動存入' : '下課存入'} ${h.delta} 分`;
+    else if (h.type === 'lottery') what = `抽獎「${esc(h.item)}」${h.delta >= 0 ? '+' : ''}${h.delta}${bankText(h.bank)}${h.pity ? '（保底）' : ''}`;
     else if (h.type === 'redeem') what = `兌換「${esc(h.item)}」${h.delta}`;
     else if (h.type === 'slot') what = h.keep ? '拉霸：選擇不拉' : `拉霸${esc(h.item)}（🎟${h.tickets || h.cost}）：${h.win ? `中了 +${h.prize}` : '沒中'}`;
     else if (h.type === 'scratch') what = `刮刮樂：${h.win ? `${esc(h.item)} 中了 +${h.prize}` : '沒中'}`;
@@ -547,7 +615,8 @@
     else if (h.type === 'mp') what = `🏙️ ${esc(h.item)}`;
     else if (h.type === 'ticket') what = esc(h.item || '獲得抽獎券');
     else if (h.studentId === null) what = esc(h.name);
-    else what = `${h.delta > 0 ? '+' : ''}${h.delta}`;
+    else what = `${h.delta > 0 ? '+' : ''}${h.delta}${bankText(h.bank)}`;
+    if (h.from) what = `<small>${esc(h.from)}</small> ` + what;
     return `<div class="log"><span class="t">${fmtTime(h.t)}</span><span class="n">${h.studentId ? esc(h.name) : ''}</span><span class="w ${h.delta > 0 ? 'up' : h.delta < 0 ? 'down' : ''}">${what}</span></div>`;
   }
 
@@ -555,14 +624,17 @@
   function openStudentSheet(sid) {
     const s = findStudent(sid);
     if (!s) return;
-    const rp = rewardProgress(s.score);
-    const recent = data.history.filter((h) => h.studentId === s.id).slice(-6).reverse();
+    const rp = progressOf(s), lon = Lesson.on();
+    // 共用分數庫的學生，把另一組的紀錄也列進來，才看得懂分數為什麼變了
+    const mates = s.bankId ? Bank.members(data, s.bankId) : [], from = new Map(mates.map((m) => [m.s.id, m.c.name]));
+    const recent = data.history.filter((h) => h.studentId === s.id || from.has(h.studentId)).slice(-6).reverse().map((h) => (from.size ? { ...h, from: from.get(h.studentId) } : h));
     const t = ticketMode();
     openSheet(`
       <div class="ss-head">
         <button class="ss-avatar" id="ssAvatar" title="換頭貼">${Avatar.html(s, 72)}<i>換頭貼</i></button>
         <div><div class="ss-name">${esc(s.name)}</div>
-          <div class="ss-score"><span class="star">★</span>${s.score}${t ? `<span class="ss-ticket">🎟 ${s.tickets || 0} 張</span>` : ''}</div>
+          <div class="ss-score"><span class="star">★</span>${earned(s)}${lon ? '<small>這堂課</small>' : ''}${t ? `<span class="ss-ticket">🎟 ${s.tickets || 0} 張</span>` : ''}</div>
+          ${bankLine(s)}${from.size ? `<div class="ss-prog">和「${[...from.entries()].filter(([id]) => id !== s.id).map(([, n]) => esc(n)).join('、')}」共用分數庫</div>` : ''}
           ${rp ? `<div class="ss-prog${rp.can ? ' can' : ''}">${esc(rp.text)}</div>` : ''}
         </div>
       </div>
@@ -607,7 +679,7 @@
     if (!s) return;
     const rs = data.rewards.slice().sort((a, b) => a.cost - b.cost);
     openSheet(`
-      <div class="ss-head small">${Avatar.html(s, 44)}<div><div class="ss-name">${esc(s.name)} 的兌換</div><div class="ss-score"><span class="star">★</span>${s.score} 點</div></div></div>
+      <div class="ss-head small">${Avatar.html(s, 44)}<div><div class="ss-name">${esc(s.name)} 的兌換</div><div class="ss-score">${Lesson.on() ? '分數庫' : '<span class="star">★</span>'} ${s.score} 點</div>${Lesson.on() && s.today ? `<div class="ss-prog">這堂課的 ${s.today} 分要先按下課才能用</div>` : ''}</div></div>
       <div class="redeem-list">${rs.length ? rs.map((r) => {
         const ok = s.score >= r.cost;
         return `<div class="redeem-row${ok ? '' : ' no'}"><span class="ic">${esc(r.icon || '🎁')}</span><span class="nm">${esc(r.name)}</span><span class="ct">${r.cost} 點</span>
@@ -641,6 +713,7 @@
     if (Monopoly.isOpen()) Monopoly.close();
     if (Arcade.isOpen()) Arcade.close();
     Zone.close(true);
+    Lesson.close(true);
     closeSheet();
     $('settings').classList.remove('hidden');
     showTab(tab || curTab);
@@ -670,11 +743,13 @@
           <span class="num">${i + 1}</span>
           <button class="av-btn" data-edit="avatar" title="換頭貼">${Avatar.html(s, 32)}</button>
           <input type="text" value="${esc(s.name)}" maxlength="20" data-edit="name">
-          <span class="sc">★ ${s.score}</span>
+          <span class="sc">${s.bankId ? '🔗 ' : ''}★ ${Lesson.on() && s.hideBank ? '•••' : s.score}</span>
           <button data-edit="del" class="del" title="刪除這位學生">刪除</button>
         </div>`).join('')
       : `<div class="edit-empty">還沒有學生，可以在下面貼上名單。</div>`;
+    renderLinks();
     // 加減分
+    $('lessonTitle').textContent = `「${c.name}」的這堂課分數`; $('inLesson').checked = Lesson.on(c); $('rowEyes').classList.toggle('dim', !Lesson.on(c));
     $('inStep').value = String(st.step);
     $('inSort').value = st.sort;
     $('inNoNeg').checked = !!st.noNegative;
@@ -697,6 +772,27 @@
     $('outZoom').textContent = st.zoom + '%';
     // 紀錄
     if (curTab === 'stats') renderStats();
+  }
+
+  // ---------- 同一個學生在不同組 ----------
+  function renderLinks() {
+    const cand = Bank.sameNames(data), shared = new Map(); data.classes.forEach((k) => k.students.forEach((s) => { if (s.bankId) { if (!shared.has(s.bankId)) shared.set(s.bankId, []); shared.get(s.bankId).push({ c: k, s }); } }));
+    $('linkCard').classList.toggle('hidden', !cand.length && !shared.size);
+    $('linkList').innerHTML = cand.map((x, i) => `<label class="check"><input type="checkbox" data-link="${i}" checked> <b>${esc(x.name)}</b>　${x.list.map((y) => esc(y.c.name)).join('、')}</label>`).join('') + (cand.length ? '<div class="btn-row"><button id="btnLink" class="primary">勾選的學生共用一個分數庫</button></div>' : '')
+      + [...shared.entries()].map(([bid, l]) => `<div class="link-row"><span>🔗 <b>${esc(l[0].s.name)}</b>　${l.map((y) => esc(y.c.name)).join('、')}</span><button data-unlink="${esc(bid)}">取消共用</button></div>`).join('');
+    const b = $('btnLink'); if (b) b.onclick = async () => {
+      const pick = cand.filter((_, i) => { const el = $('linkList').querySelector(`[data-link="${i}"]`); return el && el.checked; }); if (!pick.length) { toast('請先勾選學生', false); return; }
+      const line = (x) => { const a = Bank.accounts(x.list.map((y) => y.s)); return `${x.name}：${a.map((s) => s.score).join('＋')}＝${a.reduce((n, s) => n + s.score, 0)}`; };
+      if (!(await confirmBox(`兩邊的分數庫會加在一起：\n${pick.map(line).join('\n')}\n（入場券、存錢機、娃娃也會合在一起，可以復原）`, '合併'))) return;
+      snapshot('合併分數庫'); pick.forEach((x) => Bank.merge(data, x.list.map((y) => y.s), 'b' + uid())); save(); Sound.store(4); renderSettings(); renderScores(); toast(`已合併 ${pick.length} 位學生`, true);
+    };
+    $('linkList').querySelectorAll('[data-unlink]').forEach((x) => { x.onclick = () => {
+      const l = shared.get(x.dataset.unlink), nm = l[0].s.name;
+      openSheet(`<h3 style="margin:0 0 6px">${esc(nm)}：點數留在哪一組？</h3><p class="muted">另一組會從 0 開始。入場券和娃娃也一起留。</p><div class="ss-actions">${l.map((y) => `<button data-keep="${y.s.id}">${esc(y.c.name)}</button>`).join('')}</div><div class="btn-row end" style="margin-top:10px"><button id="ulClose">先不要</button></div>`, (root) => {
+        root.querySelector('#ulClose').onclick = closeSheet;
+        root.querySelectorAll('[data-keep]').forEach((k) => { k.onclick = () => { snapshot('取消共用分數庫'); Bank.unlink(data, x.dataset.unlink, k.dataset.keep); save(); closeSheet(); renderSettings(); renderScores(); toast(`${nm} 改成各組分開`, true); }; });
+      });
+    }; });
   }
 
   let editMachine = 'gacha';
@@ -843,7 +939,7 @@
   $('btnAddClass').onclick = () => {
     snapshot('新增班級');
     const id = uid();
-    data.classes.push({ id, name: `班級 ${data.classes.length + 1}`, students: [] });
+    data.classes.push({ id, name: `班級 ${data.classes.length + 1}`, students: [], lesson: { on: false, last: 0 } });
     data.currentClassId = id;
     save(); renderAll();
     $('inClassName').focus(); $('inClassName').select();
@@ -851,11 +947,11 @@
   $('btnDelClass').onclick = async () => {
     const c = cls();
     if (data.classes.length === 1) { toast('至少要保留一個班級', false); return; }
-    if (!(await confirmBox(`確定要刪除「${c.name}」和裡面 ${c.students.length} 位學生的分數嗎？\n（刪錯了可以按復原）`, '刪除'))) return;
+    if (!(await confirmBox(`確定要刪除「${c.name}」和裡面 ${c.students.length} 位學生的分數嗎？\n${c.students.some((s) => s.today) ? '這堂課還沒存的分數也會一起刪掉。\n' : ''}${c.students.some((s) => s.bankId) ? '和別組共用的分數庫會留在另一組。\n' : ''}（刪錯了可以按復原）`, '刪除'))) return;
     snapshot('刪除班級');
     data.classes = data.classes.filter((x) => x.id !== c.id);
     data.currentClassId = data.classes[0].id;
-    save(); renderAll();
+    Bank.bind(data); save(); renderAll();
   };
   $('studentEditList').addEventListener('change', (e) => {
     if (e.target.dataset.edit !== 'name') return;
@@ -875,10 +971,10 @@
     if (!s) return;
     if (btn.dataset.edit === 'avatar') { Avatar.openPicker(s, renderSettings); return; }
     if (btn.dataset.edit !== 'del') return;
-    if (!(await confirmBox(`確定要刪除「${s.name}」嗎？`, '刪除'))) return;
+    if (!(await confirmBox(`確定要刪除「${s.name}」嗎？${s.bankId ? '\n分數庫會留在另一組。' : s.today ? `\n這堂課還有 ${s.today} 分沒存，也會一起刪掉。` : ''}`, '刪除'))) return;
     snapshot('刪除學生');
     cls().students = cls().students.filter((x) => x.id !== sid);
-    save(); renderSettings();
+    Bank.bind(data); save(); renderSettings();
   });
   $('btnPaste').onclick = () => {
     const names = $('inPaste').value.split(/[\r\n\t,，、]+/).map((n) => n.trim()).filter(Boolean);
@@ -888,7 +984,7 @@
     const fresh = [...new Set(names)].filter((n) => !existing.has(n));
     if (!fresh.length) { toast('這些學生都已經在名單裡了', false); return; }
     snapshot('加入名單');
-    fresh.forEach((name) => c.students.push({ id: uid(), name: name.slice(0, 20), score: 0, tickets: 0, ticketProgress: 0, pityMiss: 0, avatar: null }));
+    fresh.forEach((name) => c.students.push({ id: uid(), name: name.slice(0, 20), score: 0, today: 0, hideBank: false, tickets: 0, ticketProgress: 0, pityMiss: 0, avatar: null }));
     $('inPaste').value = '';
     save(); renderSettings();
     toast(`已加入 ${fresh.length} 位學生`, false);
@@ -898,11 +994,15 @@
   $('inStep').onchange = (e) => { data.settings.step = Number(e.target.value); save(); };
   $('inSort').onchange = (e) => { data.settings.sort = e.target.value; save(); };
   $('inNoNeg').onchange = (e) => { data.settings.noNegative = e.target.checked; save(); };
+  $('inLesson').onchange = async (e) => { const v = e.target.checked, ok = await Lesson.setOn(cls(), v); renderSettings(); renderScores(); if (ok) { Sound.tick(); toast(v ? `「${cls().name}」開始用這堂課分數` : `「${cls().name}」關掉這堂課分數`, true); } };
+  const eyes = (h) => { cls().students.forEach((s) => { s.hideBank = h; }); save(); Sound.tick(); renderSettings(); renderScores(); toast(h ? '這組的分數庫都藏起來了' : '這組的分數庫都顯示了', false); };
+  $('btnHideAll').onclick = () => eyes(true); $('btnShowAll').onclick = () => eyes(false);
   $('btnResetScores').onclick = async () => {
-    const c = cls();
-    if (!(await confirmBox(`確定要把「${c.name}」全部學生的分數歸零嗎？\n（抽獎券也會一起歸零；歸零錯了可以按復原）`, '歸零'))) return;
+    const c = cls(), mates = [...new Set(c.students.filter((s) => s.bankId).flatMap((s) => Bank.members(data, s.bankId).filter((m) => m.c !== c).map((m) => m.c.name)))];
+    if (!(await confirmBox(`確定要把「${c.name}」全部學生的分數歸零嗎？\n${Lesson.on(c) ? '這堂課和分數庫都會歸零。\n' : ''}${mates.length ? `有學生和「${mates.join('、')}」共用分數庫，那一組也會歸零。\n` : ''}（抽獎券也會一起歸零；歸零錯了可以按復原）`, '歸零'))) return;
     snapshot('分數歸零');
-    c.students.forEach((s) => { s.score = 0; s.tickets = 0; s.ticketProgress = 0; s.pityMiss = 0; });
+    c.lesson.last = 0;
+    c.students.forEach((s) => { s.score = 0; s.today = 0; s.tickets = 0; s.ticketProgress = 0; s.pityMiss = 0; });
     data.history.push({ t: new Date().toISOString(), type: 'reset', classId: c.id, studentId: null, name: '（全班歸零）', delta: 0, score: 0 });
     save(); renderSettings();
     toast('分數已歸零', true);
@@ -1089,6 +1189,7 @@
   ['classSelect', 'miniClassSelect', 'mcClassSelect', 'dClassSelect'].forEach((id) => {
     $(id).onchange = (e) => {
       data.currentClassId = e.target.value;
+      if (!gameOpen()) Lesson.roll();
       save(); renderClassSelect(); renderScores();
     };
   });
@@ -1122,6 +1223,9 @@
     if (!wasMax) { await window.api.toggleMax(); await new Promise((r) => setTimeout(r, 120)); }
     openFn({ back: style === 'card' ? '回到卡片' : '回到橫條', noResize: true, onClose: async () => { if (!wasMax && display) { await window.api.toggleMax(); await new Promise((r) => setTimeout(r, 120)); } await setMini(true, style); } });
   }
+  const bell = () => Lesson.open();
+  $('btnLessonBell').onclick = bell; $('dBell').onclick = bell;
+  $('btnMcBell').onclick = $('btnMiniBell').onclick = () => fromMini((o) => Lesson.open(o));
   $('btnMcClass').onclick = () => fromMini((o) => Lottery.openClass(o));
   $('btnMiniClassDraw').onclick = () => fromMini((o) => Lottery.openClass(o));
   $('btnCountdown').innerHTML = '<span class="em">⏱</span><span>搶答</span>';
@@ -1194,6 +1298,7 @@
   window.api.onMaximized((v) => setDisplay(v));
 
   document.addEventListener('keydown', (e) => {
+    if (Lesson.isOpen()) { Lesson.onKey(e); return; }
     if (Countdown.isOpen()) { Countdown.onKey(e); return; }
     if (Lottery.isOpen()) { Lottery.onKey(e); return; }
     if (Slot.isOpen()) { Slot.onKey(e); return; }
@@ -1215,7 +1320,7 @@
   window.W = {
     get data() { return data; },
     get display() { return display; },
-    cls, save, snapshot, renderAll, addScore: (id, n) => changeScore(id, 1, n), get step() { return Number(data.settings.step) || 1; }, toast, banner, openSheet, closeSheet, confirm: confirmBox, rewardProgress,
+    cls, save, snapshot, undo, renderAll, renderLesson, blocked, earned, bankWord, bankText, give: givePoints, roll: () => Lesson.roll(), addScore: (id, n) => changeScore(id, 1, n), get step() { return Number(data.settings.step) || 1; }, toast, banner, openSheet, closeSheet, confirm: confirmBox, rewardProgress,
     fileUrl: (rel, v) => dataUrl + rel + (v ? '?v=' + v : '')
   };
 
@@ -1229,6 +1334,7 @@
     Sound.configure(data.settings.sound, dataUrl);
     window.api.setOpacity((Number(data.settings.opacity) || 100) / 100);
     window.api.setZoom((Number(data.settings.zoom) || 100) / 100);
+    Lesson.roll();
     renderAll();
     if (res && res.mini) setMini(true, res.miniStyle === 'card' ? 'card' : 'bar');
     else if (res && res.miniStyle) miniStyle = res.miniStyle;

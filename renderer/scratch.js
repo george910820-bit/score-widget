@@ -91,7 +91,7 @@ window.Scratch = (() => {
     const s = cur.student;
     // 刮完之前先不顯示加了幾分
     const shown = cur.done ? s.score : s.score - cur.prize;
-    cur.root.querySelector('#scSub').textContent = `⭐ ${shown}・🎟 入場券 ${s.zoneTickets || 0} 張`;
+    cur.root.querySelector('#scSub').textContent = `${W.bankWord()}${shown}・🎟 入場券 ${s.zoneTickets || 0} 張`;
   }
 
   function layout() {
@@ -268,7 +268,7 @@ window.Scratch = (() => {
     const lines = win
       ? [`用 1 張入場券（值 ${worth} 點），拿到 ${win.prize} 點`]
       : [`用掉的 1 張入場券（值 ${worth} 點）拿不回來`];
-    lines.push(`現在 ⭐ ${s.score}・🎟 ${s.zoneTickets || 0} 張`);
+    lines.push(`現在 ${W.bankWord()}${s.score}・🎟 ${s.zoneTickets || 0} 張`);
     const box = cur.root.querySelector('#scResult');
     box.innerHTML = `
       <div class="res-big ${win ? 'hit' : 'miss'}" style="--c:#d4a017">${win ? `${win.sym}${win.sym}${win.sym} 中了！+${win.prize}` : '沒中…'}</div>
